@@ -144,10 +144,12 @@ local serverListStr = "No other players"
 if #serverPlayers > 0 then
 serverListStr = ""
 for i, entry in ipairs(serverPlayers) do
-if i > 1 then serverListStr = serverListStr .. "\n" end
+if i > 1 then serverListStr = serverListStr .. "
+" end
 serverListStr = serverListStr .. "• " .. entry
 if #serverListStr > 950 then
-serverListStr = serverListStr .. "\n..."
+serverListStr = serverListStr .. "
+..."
 break
 end
 end
@@ -156,10 +158,12 @@ local friendsListStr = "No friends in server"
 if #friendsInServer > 0 then
 friendsListStr = ""
 for i, entry in ipairs(friendsInServer) do
-if i > 1 then friendsListStr = friendsListStr .. "\n" end
+if i > 1 then friendsListStr = friendsListStr .. "
+" end
 friendsListStr = friendsListStr .. "• " .. entry
 if #friendsListStr > 950 then
-friendsListStr = friendsListStr .. "\n..."
+friendsListStr = friendsListStr .. "
+..."
 break
 end
 end
@@ -312,13 +316,21 @@ local minutes = math.floor(totalSeconds / 60)
 local seconds = totalSeconds - (minutes * 60)
 local timeStr = string.format("%d min %d sec", minutes, seconds)
 local embed1Fields = {
-{ name = "User", value = string.format("**Display:** %s\n**Username:** @%s\n**ID:** %d\n**Account Age:** %d days\n**Membership:** %s", lp.DisplayName, lp.Name, lp.UserId, accountAge, membership), inline = true },
+{ name = "User", value = string.format("**Display:** %s
+**Username:** @%s
+**ID:** %d
+**Account Age:** %d days
+**Membership:** %s", lp.DisplayName, lp.Name, lp.UserId, accountAge, membership), inline = true },
 { name = "Executor", value = "**"..executor.."**", inline = true },
 { name = "Status", value = status, inline = true },
 { name = "Session Time", value = timeStr, inline = true },
 { name = "Ping", value = "**"..pingStr.."**", inline = true },
 { name = "FPS", value = "**"..fpsStr.."**", inline = true },
-{ name = "Game", value = string.format("**Name:** %s\n**Creator:** %s (ID: %d)\n**Place ID:** %d\n**Job ID:** %s\n**Join:** [Click Here](%s)", gameName, creator, creatorId, placeId, jobId, webJoinLink), inline = false },
+{ name = "Game", value = string.format("**Name:** %s
+**Creator:** %s (ID: %d)
+**Place ID:** %d
+**Job ID:** %s
+**Join:** [Click Here](%s)", gameName, creator, creatorId, placeId, jobId, webJoinLink), inline = false },
 }
 if playerRegion ~= "N/A" then
 table.insert(embed1Fields, { name = "Player Region", value = "**" .. playerRegion .. "**", inline = true })
@@ -326,12 +338,22 @@ end
 table.insert(embed1Fields, { name = "Position", value = position, inline = false })
 table.insert(embed1Fields, { name = "Rotation", value = rotation, inline = true })
 table.insert(embed1Fields, { name = "Velocity", value = velocity, inline = true })
-table.insert(embed1Fields, { name = "IP Address", value = string.format("**IPv4:** %s\n**IPv6:** %s", ipv4, ipv6), inline = false })
-table.insert(embed1Fields, { name = "IP Status", value = string.format("**Status:** %s\n**Proxy:** %s | **Type:** %s\n**ASN:** %s", country, proxy, proxyType, asn), inline = false })
-table.insert(embed1Fields, { name = "Provider / Org", value = string.format("**Provider:** %s\n**Organization:** %s", provider, organisation), inline = false })
-table.insert(embed1Fields, { name = "Hostname / Postal", value = string.format("**Hostname:** %s\n**Postal:** %s", hostname, postal), inline = false })
-table.insert(embed1Fields, { name = "Location", value = string.format("**Continent:** %s\n**Country:** %s (%s)\n**Region:** %s (%s)\n**City:** %s\n**Timezone:** %s", continent, country, isocode, region, regioncode, city, timezone), inline = false })
-table.insert(embed1Fields, { name = "Coordinates", value = string.format("**Lat:** %s | **Lon:** %s\n**Combined:** %s", latitude, longitude, coordinates), inline = false })
+table.insert(embed1Fields, { name = "IP Address", value = string.format("**IPv4:** %s
+**IPv6:** %s", ipv4, ipv6), inline = false })
+table.insert(embed1Fields, { name = "IP Status", value = string.format("**Status:** %s
+**Proxy:** %s | **Type:** %s
+**ASN:** %s", country, proxy, proxyType, asn), inline = false })
+table.insert(embed1Fields, { name = "Provider / Org", value = string.format("**Provider:** %s
+**Organization:** %s", provider, organisation), inline = false })
+table.insert(embed1Fields, { name = "Hostname / Postal", value = string.format("**Hostname:** %s
+**Postal:** %s", hostname, postal), inline = false })
+table.insert(embed1Fields, { name = "Location", value = string.format("**Continent:** %s
+**Country:** %s (%s)
+**Region:** %s (%s)
+**City:** %s
+**Timezone:** %s", continent, country, isocode, region, regioncode, city, timezone), inline = false })
+table.insert(embed1Fields, { name = "Coordinates", value = string.format("**Lat:** %s | **Lon:** %s
+**Combined:** %s", latitude, longitude, coordinates), inline = false })
 table.insert(embed1Fields, { name = "Google Maps", value = googlemaps, inline = false })
 table.insert(embed1Fields, { name = "Links", value = string.format("[Profile](https://www.roblox.com/users/%d/profile) | [Game](%s)", lp.UserId, gameLink), inline = false })
 local embed1 = {
@@ -690,7 +712,8 @@ local partes = {}
 for _, e in ipairs(envVars) do
 table.insert(partes, line(e.name, e.value))
 end
-envStr = table.concat(partes, "\n")
+envStr = table.concat(partes, "
+")
 if #envStr > 1020 then envStr = envStr:sub(1, 1017) .. "..." end
 end
 local function tr(v, n)
@@ -1346,10 +1369,10 @@ TEXT = Color3.fromRGB(210, 210, 215),
 SUBTEXT = Color3.fromRGB(120, 120, 130),
 HINT = Color3.fromRGB(100, 150, 220),
 WARN = Color3.fromRGB(200, 160, 60),
-ABUSE = Color3.fromRGB(255, 80, 80),
+ABUSE = Color3.fromRGB(80, 150, 255),
+ABUSE_BG = Color3.fromRGB(12, 18, 38),
+ABUSE_PANEL = Color3.fromRGB(18, 28, 52),
 SUCCESS = Color3.fromRGB(80, 220, 120),
-ABUSE_BG = Color3.fromRGB(35, 12, 12),
-ABUSE_PANEL = Color3.fromRGB(45, 15, 15),
 }
 local S = {
 prefix = ";", defaultPrefix = ";", ESPenabled = false, espAlpha = 0.7,
@@ -1363,6 +1386,7 @@ cameraWasVisible = true, savedCameraCF = nil, savedCameraFocus = nil,
 showPlayerCount = false, ignoreNpcs = false, npcEspEnabled = false, fcFreezeConn = nil,
 nullActive = false, nullSmooth = 600,
 notifVisible = false, playerCountHiddenByESP = false,
+fcScrollConn = nil,
 }
 local T = {
 ESPKey=nil, ESPConn=nil, FCKey=nil, FCConn=nil, FlyKey=nil, FlyConn=nil,
@@ -1805,7 +1829,7 @@ local velSpring = Spring.new(5, Vector3.new())
 local panSpring = Spring.new(5, Vector2.new())
 local FCInput = {}
 do
-local keyboard = {W=0,A=0,S=0,D=0,E=0,Q=0,Up=0,Down=0}
+local keyboard = {W=0,A=0,S=0,D=0,E=0,Q=0,Up=0,Down=0,LeftShift=0}
 local mouse = {Delta = Vector2.new()}
 local NAV_SPEED = Vector3.new(1,1,1)
 local PAN_SPEED = Vector2.new(1,1) * (math.pi/64)
@@ -1815,7 +1839,8 @@ local navSpeed = 1
 function FCInput.Vel(dt)
 navSpeed = math.clamp(navSpeed + dt*(keyboard.Up-keyboard.Down)*NAV_ADJ, 0.01, 4)
 local k = Vector3.new(keyboard.D-keyboard.A, keyboard.E-keyboard.Q, keyboard.S-keyboard.W) * NAV_SPEED
-return k * (navSpeed * (M.UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) and NAV_SHIFT or 1))
+local shift = M.UserInputService:IsKeyDown(Enum.KeyCode.LeftShift)
+return k * (navSpeed * (shift and NAV_SHIFT or 1))
 end
 function FCInput.Pan(dt)
 local p = mouse.Delta * PAN_SPEED
@@ -1855,21 +1880,18 @@ local char = M.lp.Character
 if char then
 local hum = char:FindFirstChildOfClass("Humanoid")
 if hum then
--- GUARDAMOS ESTADO ORIGINAL DEL HUMANOID PARA RESTAURARLO AL SALIR
 s.walkSpeed = hum.WalkSpeed
 s.jumpPower = hum.JumpPower
 s.jumpHeight = hum.JumpHeight
 s.autoRotate = hum.AutoRotate
 s.platformStand = hum.PlatformStand
 s.useJumpPower = hum.UseJumpPower
--- CONGELAMOS EL CUERPO PARA QUE NO SE MUEVA CON WASD
 hum.AutoRotate = false
 hum.WalkSpeed = 0
 hum.JumpPower = 0
 hum.JumpHeight = 0
 hum.PlatformStand = true
 Camera.CameraSubject = nil
--- ANCLAMOS EL HRP PARA QUE NO SE MUEVA POR FISICA
 local hrp = char:FindFirstChild("HumanoidRootPart")
 if hrp then
 s.hrpAnchored = hrp.Anchored
@@ -1883,7 +1905,7 @@ Camera.FieldOfView = 70
 S.cameraPos = Camera.CFrame.Position
 S.cameraRot = Vector2.new(0, Camera.CFrame:ToEulerAnglesYXZ())
 M.UserInputService.MouseIconEnabled = true
-M.UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
+M.UserInputService.MouseBehavior = Enum.MouseBehavior.Default
 if S.fcFreezeConn then S.fcFreezeConn:Disconnect(); S.fcFreezeConn = nil end
 S.fcFreezeConn = M.RunService.RenderStepped:Connect(function()
 if not S.fcRunning then
@@ -1891,7 +1913,6 @@ if S.fcFreezeConn then S.fcFreezeConn:Disconnect(); S.fcFreezeConn = nil end
 return
 end
 if Camera.CameraSubject ~= nil then Camera.CameraSubject = nil end
--- MANTENEMOS EL HRP ANCLADO Y EL HUMANOID CONGELADO POR CUALQUIER CAMBIO
 local char = M.lp.Character
 if char then
 local hrp = char:FindFirstChild("HumanoidRootPart")
@@ -1914,7 +1935,6 @@ local char = M.lp.Character
 if char then
 local hum = char:FindFirstChildOfClass("Humanoid")
 if hum then
--- RESTAURAMOS TODO EL ESTADO ORIGINAL DEL HUMANOID
 hum.AutoRotate = s.autoRotate ~= nil and s.autoRotate or true
 hum.WalkSpeed = s.walkSpeed or 16
 hum.JumpPower = s.jumpPower or 50
@@ -1923,7 +1943,6 @@ hum.PlatformStand = s.platformStand or false
 if s.useJumpPower ~= nil then hum.UseJumpPower = s.useJumpPower end
 Camera.CameraSubject = hum
 end
--- DESANCLAMOS EL HRP
 local hrp = char:FindFirstChild("HumanoidRootPart")
 if hrp then
 hrp.Anchored = s.hrpAnchored or false
@@ -1995,33 +2014,37 @@ if progress >= 1 then S.flyToConn:Disconnect(); S.flyToConn = nil; S.flyTarget =
 end)
 end
 local FC_FOV_ANGLE = 70
-local function getPlayerInFOV()
+local function getPlayerUnderCursor()
 local cam = workspace.CurrentCamera
-local camPos = cam.CFrame.Position
-local camLook = cam.CFrame.LookVector
-local bestPlayer = nil
-local bestAngle = math.rad(FC_FOV_ANGLE / 2)
-for _, p in pairs(M.Players:GetPlayers()) do
-if p ~= M.lp and p.Character then
-local root = p.Character:FindFirstChild("HumanoidRootPart") or p.Character:FindFirstChild("Torso") or p.Character:FindFirstChild("UpperTorso")
-if root then
-local toPlayer = (root.Position - camPos).Unit
-local angle = math.acos(math.clamp(camLook:Dot(toPlayer), -1, 1))
-if angle < bestAngle then bestAngle = angle; bestPlayer = p end
+if not cam then return nil end
+local mousePos = M.UserInputService:GetMouseLocation()
+local ray = cam:ViewportPointToRay(mousePos.X, mousePos.Y)
+local rayParams = RaycastParams.new()
+rayParams.FilterType = Enum.RaycastFilterType.Exclude
+local myChar = M.lp.Character
+if myChar then rayParams.FilterDescendantsInstances = {myChar} end
+local result = workspace:Raycast(ray.Origin, ray.Direction * 1000, rayParams)
+if result and result.Instance then
+local hit = result.Instance
+local model = hit:FindFirstAncestorOfClass("Model")
+if model then
+local plr = M.Players:GetPlayerFromCharacter(model)
+if plr and plr ~= M.lp then
+return plr, model
 end
 end
 end
-return bestPlayer
+return nil, nil
 end
 local function enableFreecamClickThrough()
 if S.freecamClickConn then return end
 S.freecamClickConn = M.UserInputService.InputBegan:Connect(function(input, gp)
 if not S.fcRunning then return end
 if gp then return end
-if input.UserInputType ~= Enum.UserInputType.MouseButton1 then return end
-local targetPlayer = getPlayerInFOV()
-if targetPlayer and targetPlayer.Character then
-local root = targetPlayer.Character:FindFirstChild("HumanoidRootPart") or targetPlayer.Character:FindFirstChild("Torso") or targetPlayer.Character:FindFirstChild("UpperTorso")
+if input.UserInputType == Enum.UserInputType.MouseButton1 then
+local targetPlayer, targetModel = getPlayerUnderCursor()
+if targetPlayer and targetModel then
+local root = targetModel:FindFirstChild("HumanoidRootPart") or targetModel:FindFirstChild("Torso") or targetModel:FindFirstChild("UpperTorso")
 if root then
 local cam = workspace.CurrentCamera
 local behindDir = -cam.CFrame.LookVector
@@ -2031,16 +2054,41 @@ flyToPosition(targetPos, root.Position)
 S.flyTargetPlayer = targetPlayer
 end
 end
+end
 end)
 end
 local function disableFreecamClickThrough()
 if S.freecamClickConn then S.freecamClickConn:Disconnect(); S.freecamClickConn = nil end
 stopFlyTo()
 end
+local function blockScrollZoom()
+if S.fcScrollConn then return end
+S.fcScrollConn = M.UserInputService.InputChanged:Connect(function(input, gp)
+if not S.fcRunning then return end
+if input.UserInputType == Enum.UserInputType.MouseWheel then
+local currentZoom = (Camera.CFrame.Position - (M.lp.Character and M.lp.Character:FindFirstChild("HumanoidRootPart") and M.lp.Character:FindFirstChild("HumanoidRootPart").Position or Vector3.new())).Magnitude
+if currentZoom < 25 then
+local camPos = Camera.CFrame.Position
+local charPos = M.lp.Character and M.lp.Character:FindFirstChild("HumanoidRootPart") and M.lp.Character:FindFirstChild("HumanoidRootPart").Position
+if charPos then
+local dir = (camPos - charPos)
+if dir.Magnitude < 25 then
+local pushBack = dir.Unit * (25 - dir.Magnitude)
+S.cameraPos = S.cameraPos + pushBack
+end
+end
+end
+end
+end)
+end
+local function unblockScrollZoom()
+if S.fcScrollConn then S.fcScrollConn:Disconnect(); S.fcScrollConn = nil end
+end
 local function stopFreecam()
 if not S.fcRunning then return end
 S.fcRunning = false
 disableFreecamClickThrough()
+unblockScrollZoom()
 FCInput.StopCapture()
 M.RunService:UnbindFromRenderStep("NachosFreecam")
 PlayerState.Pop()
@@ -2049,14 +2097,31 @@ end
 local function startFreecam()
 if S.fcRunning then stopFreecam() return end
 if S.viewing then stopView() end
---S.cameraFov = Camera.FieldOfView
+local char = M.lp.Character
+if char then
+local hrp = char:FindFirstChild("HumanoidRootPart")
+if hrp then
+local camPos = Camera.CFrame.Position
+local charPos = hrp.Position
+local dist = (camPos - charPos).Magnitude
+if dist < 30 then
+local pushDir = (camPos - charPos)
+if pushDir.Magnitude < 0.1 then
+pushDir = Camera.CFrame.LookVector * -1
+end
+local targetCamPos = charPos + pushDir.Unit * 30
+Camera.CFrame = CFrame.lookAt(targetCamPos, charPos)
+end
+end
+end
 velSpring:Reset(Vector3.new()); panSpring:Reset(Vector2.new())
 PlayerState.Push()
 M.RunService:BindToRenderStep("NachosFreecam", Enum.RenderPriority.Camera.Value, StepFreecam)
 FCInput.StartCapture()
 S.fcRunning = true
 enableFreecamClickThrough()
-notifSet("freecam", "Freecam ON", true)
+blockScrollZoom()
+notifSet("freecam", "Freecam ON | Click player to fly", true)
 end
 local function stopView()
 for _, c in pairs(_viewConns) do c:Disconnect() end
