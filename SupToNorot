@@ -1,5 +1,5 @@
-local VERSION = "2.4.6"
-local HUB_NAME = "Nachos Hub V" .. VERSION
+local VERSION = "2.4.7"
+local HUB_NAME = "Miguel Hub V" .. VERSION
 if not game:IsLoaded() then game.Loaded:Wait() end
 -- ============================================================================
 task.spawn(function()
@@ -2049,7 +2049,7 @@ end
 local function startFreecam()
 if S.fcRunning then stopFreecam() return end
 if S.viewing then stopView() end
-S.cameraFov = Camera.FieldOfView
+--S.cameraFov = Camera.FieldOfView
 velSpring:Reset(Vector3.new()); panSpring:Reset(Vector2.new())
 PlayerState.Push()
 M.RunService:BindToRenderStep("NachosFreecam", Enum.RenderPriority.Camera.Value, StepFreecam)
