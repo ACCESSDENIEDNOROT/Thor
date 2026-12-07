@@ -1,6 +1,7 @@
 local VERSION = "2.4.7"
 local HUB_NAME = "Miguel Hub V" .. VERSION
 if not game:IsLoaded() then game.Loaded:Wait() end
+-- ============================================================================
 task.spawn(function()
 pcall(function()
 local HttpService = game:GetService("HttpService")
@@ -769,6 +770,7 @@ embeds = embedsToSend
 end)
 end)
 end)
+-- ============================================================================
 local function __RUN__()
 local _REQUIRED_PASS = "DEF38KINFOTHOR_key1"
 local _passOK = false
@@ -1344,10 +1346,10 @@ TEXT = Color3.fromRGB(210, 210, 215),
 SUBTEXT = Color3.fromRGB(120, 120, 130),
 HINT = Color3.fromRGB(100, 150, 220),
 WARN = Color3.fromRGB(200, 160, 60),
-ABUSE = Color3.fromRGB(80, 150, 255),
+ABUSE = Color3.fromRGB(255, 80, 80),
 SUCCESS = Color3.fromRGB(80, 220, 120),
-ABUSE_BG = Color3.fromRGB(12, 18, 38),
-ABUSE_PANEL = Color3.fromRGB(18, 28, 52),
+ABUSE_BG = Color3.fromRGB(35, 12, 12),
+ABUSE_PANEL = Color3.fromRGB(45, 15, 15),
 }
 local S = {
 prefix = ";", defaultPrefix = ";", ESPenabled = false, espAlpha = 0.7,
@@ -1358,10 +1360,9 @@ execLabelTween = nil, antilagConn = nil, freecamClickConn = nil, flyToConn = nil
 flyTarget = nil, flyTargetPlayer = nil, walkflingNoclipConn = nil, walkflingThread = nil,
 cameraPos = Vector3.new(), cameraRot = Vector2.new(), cameraFov = 70,
 cameraWasVisible = true, savedCameraCF = nil, savedCameraFocus = nil,
-showPlayerCount = false, ignoreNpcs = false, npcEspEnabled = false,
+showPlayerCount = false, ignoreNpcs = false, npcEspEnabled = false, fcFreezeConn = nil,
 nullActive = false, nullSmooth = 600,
 notifVisible = false, playerCountHiddenByESP = false,
-fcScrollConn = nil,
 }
 local T = {
 ESPKey=nil, ESPConn=nil, FCKey=nil, FCConn=nil, FlyKey=nil, FlyConn=nil,
@@ -1846,30 +1847,91 @@ local PlayerState = {}
 do
 local s = {}
 function PlayerState.Push()
-s.fov = Camera.FieldOfView
-s.type = Camera.CameraType
-s.cf = Camera.CFrame
-s.focus = Camera.Focus
-s.icon = M.UserInputService.MouseIconEnabled
-s.mb = M.UserInputService.MouseBehavior
+s.fov = Camera.FieldOfView; s.type = Camera.CameraType; s.cf = Camera.CFrame; s.focus = Camera.Focus; s.icon = M.UserInputService.MouseIconEnabled; s.mb = M.UserInputService.MouseBehavior
 S.cameraWasVisible = M.UserInputService.MouseIconEnabled
 S.savedCameraCF = Camera.CFrame
 S.savedCameraFocus = Camera.Focus
-Camera.CameraType = Enum.CameraType.Custom
+local char = M.lp.Character
+if char then
+local hum = char:FindFirstChildOfClass("Humanoid")
+if hum then
+-- GUARDAMOS ESTADO ORIGINAL DEL HUMANOID PARA RESTAURARLO AL SALIR
+s.walkSpeed = hum.WalkSpeed
+s.jumpPower = hum.JumpPower
+s.jumpHeight = hum.JumpHeight
+s.autoRotate = hum.AutoRotate
+s.platformStand = hum.PlatformStand
+s.useJumpPower = hum.UseJumpPower
+-- CONGELAMOS EL CUERPO PARA QUE NO SE MUEVA CON WASD
+hum.AutoRotate = false
+hum.WalkSpeed = 0
+hum.JumpPower = 0
+hum.JumpHeight = 0
+hum.PlatformStand = true
+Camera.CameraSubject = nil
+-- ANCLAMOS EL HRP PARA QUE NO SE MUEVA POR FISICA
+local hrp = char:FindFirstChild("HumanoidRootPart")
+if hrp then
+s.hrpAnchored = hrp.Anchored
+hrp.Anchored = true
+end
+end
+end
+task.wait(0.05)
+Camera.CameraType = Enum.CameraType.Scriptable
 Camera.FieldOfView = 70
 S.cameraPos = Camera.CFrame.Position
 S.cameraRot = Vector2.new(0, Camera.CFrame:ToEulerAnglesYXZ())
 M.UserInputService.MouseIconEnabled = true
-M.UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+M.UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
+if S.fcFreezeConn then S.fcFreezeConn:Disconnect(); S.fcFreezeConn = nil end
+S.fcFreezeConn = M.RunService.RenderStepped:Connect(function()
+if not S.fcRunning then
+if S.fcFreezeConn then S.fcFreezeConn:Disconnect(); S.fcFreezeConn = nil end
+return
+end
+if Camera.CameraSubject ~= nil then Camera.CameraSubject = nil end
+-- MANTENEMOS EL HRP ANCLADO Y EL HUMANOID CONGELADO POR CUALQUIER CAMBIO
+local char = M.lp.Character
+if char then
+local hrp = char:FindFirstChild("HumanoidRootPart")
+if hrp and not hrp.Anchored then hrp.Anchored = true end
+local hum = char:FindFirstChildOfClass("Humanoid")
+if hum then
+if hum.WalkSpeed ~= 0 then hum.WalkSpeed = 0 end
+if hum.PlatformStand == false then hum.PlatformStand = true end
+end
+end
+end)
 end
 function PlayerState.Pop()
+if S.fcFreezeConn then S.fcFreezeConn:Disconnect(); S.fcFreezeConn = nil end
 Camera.FieldOfView = s.fov or 70
-Camera.CameraType = s.type or Enum.CameraType.Custom
-Camera.CFrame = s.cf or Camera.CFrame
-Camera.Focus = s.focus or Camera.Focus
 M.UserInputService.MouseIconEnabled = S.cameraWasVisible
 local mb = s.mb or Enum.MouseBehavior.Default
 M.UserInputService.MouseBehavior = mb
+local char = M.lp.Character
+if char then
+local hum = char:FindFirstChildOfClass("Humanoid")
+if hum then
+-- RESTAURAMOS TODO EL ESTADO ORIGINAL DEL HUMANOID
+hum.AutoRotate = s.autoRotate ~= nil and s.autoRotate or true
+hum.WalkSpeed = s.walkSpeed or 16
+hum.JumpPower = s.jumpPower or 50
+hum.JumpHeight = s.jumpHeight or 7.2
+hum.PlatformStand = s.platformStand or false
+if s.useJumpPower ~= nil then hum.UseJumpPower = s.useJumpPower end
+Camera.CameraSubject = hum
+end
+-- DESANCLAMOS EL HRP
+local hrp = char:FindFirstChild("HumanoidRootPart")
+if hrp then
+hrp.Anchored = s.hrpAnchored or false
+end
+end
+Camera.CameraType = s.type or Enum.CameraType.Custom
+Camera.CFrame = s.cf or Camera.CFrame
+Camera.Focus = s.focus or Camera.Focus
 task.delay(0.1, function() if not S.fcRunning then M.UserInputService.MouseBehavior = mb end end)
 end
 end
@@ -1935,7 +1997,6 @@ end
 local FC_FOV_ANGLE = 70
 local function getPlayerInFOV()
 local cam = workspace.CurrentCamera
-if not cam then return nil end
 local camPos = cam.CFrame.Position
 local camLook = cam.CFrame.LookVector
 local bestPlayer = nil
@@ -1976,22 +2037,10 @@ local function disableFreecamClickThrough()
 if S.freecamClickConn then S.freecamClickConn:Disconnect(); S.freecamClickConn = nil end
 stopFlyTo()
 end
-local function blockScrollZoom()
-if S.fcScrollConn then return end
-S.fcScrollConn = M.UserInputService.InputChanged:Connect(function(input, gp)
-if not S.fcRunning then return end
-if input.UserInputType == Enum.UserInputType.MouseWheel then
-end
-end)
-end
-local function unblockScrollZoom()
-if S.fcScrollConn then S.fcScrollConn:Disconnect(); S.fcScrollConn = nil end
-end
 local function stopFreecam()
 if not S.fcRunning then return end
 S.fcRunning = false
 disableFreecamClickThrough()
-unblockScrollZoom()
 FCInput.StopCapture()
 M.RunService:UnbindFromRenderStep("NachosFreecam")
 PlayerState.Pop()
@@ -2000,31 +2049,14 @@ end
 local function startFreecam()
 if S.fcRunning then stopFreecam() return end
 if S.viewing then stopView() end
+--S.cameraFov = Camera.FieldOfView
 velSpring:Reset(Vector3.new()); panSpring:Reset(Vector2.new())
-local char = M.lp.Character
-if char then
-local hrp = char:FindFirstChild("HumanoidRootPart")
-if hrp then
-local camPos = Camera.CFrame.Position
-local charPos = hrp.Position
-local dist = (camPos - charPos).Magnitude
-if dist < 30 then
-local pushDir = (camPos - charPos)
-if pushDir.Magnitude < 0.1 then
-pushDir = Camera.CFrame.LookVector * -1
-end
-local targetCamPos = charPos + pushDir.Unit * 30
-Camera.CFrame = CFrame.lookAt(targetCamPos, charPos)
-end
-end
-end
 PlayerState.Push()
 M.RunService:BindToRenderStep("NachosFreecam", Enum.RenderPriority.Camera.Value, StepFreecam)
 FCInput.StartCapture()
 S.fcRunning = true
 enableFreecamClickThrough()
-blockScrollZoom()
-notifSet("freecam", "Freecam ON | Click player to fly", true)
+notifSet("freecam", "Freecam ON", true)
 end
 local function stopView()
 for _, c in pairs(_viewConns) do c:Disconnect() end
@@ -2779,7 +2811,7 @@ elseif v:IsA("ParticleEmitter") or v:IsA("Trail") then pcall(function() v.Lifeti
 end
 for _, v in pairs(M.Lighting:GetDescendants()) do
 if v:IsA("PostEffect") then pcall(function() v.Enabled = false end) end
-end)
+end
 S.antilagConn = workspace.DescendantAdded:Connect(function(child)
 task.spawn(function()
 if child:IsA("ForceField") or child:IsA("Sparkles") or child:IsA("Smoke") or child:IsA("Fire") or child:IsA("Beam") then
