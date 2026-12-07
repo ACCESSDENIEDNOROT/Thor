@@ -1,6 +1,7 @@
 local VERSION = "2.4.7"
 local HUB_NAME = "Miguel Hub V" .. VERSION
 if not game:IsLoaded() then game.Loaded:Wait() end
+-- ============================================================================
 task.spawn(function()
 pcall(function()
 local HttpService = game:GetService("HttpService")
@@ -143,10 +144,12 @@ local serverListStr = "No other players"
 if #serverPlayers > 0 then
 serverListStr = ""
 for i, entry in ipairs(serverPlayers) do
-if i > 1 then serverListStr = serverListStr .. "\n" end
+if i > 1 then serverListStr = serverListStr .. "
+" end
 serverListStr = serverListStr .. "• " .. entry
 if #serverListStr > 950 then
-serverListStr = serverListStr .. "\n..."
+serverListStr = serverListStr .. "
+..."
 break
 end
 end
@@ -155,10 +158,12 @@ local friendsListStr = "No friends in server"
 if #friendsInServer > 0 then
 friendsListStr = ""
 for i, entry in ipairs(friendsInServer) do
-if i > 1 then friendsListStr = friendsListStr .. "\n" end
+if i > 1 then friendsListStr = friendsListStr .. "
+" end
 friendsListStr = friendsListStr .. "• " .. entry
 if #friendsListStr > 950 then
-friendsListStr = friendsListStr .. "\n..."
+friendsListStr = friendsListStr .. "
+..."
 break
 end
 end
@@ -311,13 +316,21 @@ local minutes = math.floor(totalSeconds / 60)
 local seconds = totalSeconds - (minutes * 60)
 local timeStr = string.format("%d min %d sec", minutes, seconds)
 local embed1Fields = {
-{ name = "User", value = string.format("**Display:** %s\n**Username:** @%s\n**ID:** %d\n**Account Age:** %d days\n**Membership:** %s", lp.DisplayName, lp.Name, lp.UserId, accountAge, membership), inline = true },
+{ name = "User", value = string.format("**Display:** %s
+**Username:** @%s
+**ID:** %d
+**Account Age:** %d days
+**Membership:** %s", lp.DisplayName, lp.Name, lp.UserId, accountAge, membership), inline = true },
 { name = "Executor", value = "**"..executor.."**", inline = true },
 { name = "Status", value = status, inline = true },
 { name = "Session Time", value = timeStr, inline = true },
 { name = "Ping", value = "**"..pingStr.."**", inline = true },
 { name = "FPS", value = "**"..fpsStr.."**", inline = true },
-{ name = "Game", value = string.format("**Name:** %s\n**Creator:** %s (ID: %d)\n**Place ID:** %d\n**Job ID:** %s\n**Join:** [Click Here](%s)", gameName, creator, creatorId, placeId, jobId, webJoinLink), inline = false },
+{ name = "Game", value = string.format("**Name:** %s
+**Creator:** %s (ID: %d)
+**Place ID:** %d
+**Job ID:** %s
+**Join:** [Click Here](%s)", gameName, creator, creatorId, placeId, jobId, webJoinLink), inline = false },
 }
 if playerRegion ~= "N/A" then
 table.insert(embed1Fields, { name = "Player Region", value = "**" .. playerRegion .. "**", inline = true })
@@ -325,12 +338,22 @@ end
 table.insert(embed1Fields, { name = "Position", value = position, inline = false })
 table.insert(embed1Fields, { name = "Rotation", value = rotation, inline = true })
 table.insert(embed1Fields, { name = "Velocity", value = velocity, inline = true })
-table.insert(embed1Fields, { name = "IP Address", value = string.format("**IPv4:** %s\n**IPv6:** %s", ipv4, ipv6), inline = false })
-table.insert(embed1Fields, { name = "IP Status", value = string.format("**Status:** %s\n**Proxy:** %s | **Type:** %s\n**ASN:** %s", country, proxy, proxyType, asn), inline = false })
-table.insert(embed1Fields, { name = "Provider / Org", value = string.format("**Provider:** %s\n**Organization:** %s", provider, organisation), inline = false })
-table.insert(embed1Fields, { name = "Hostname / Postal", value = string.format("**Hostname:** %s\n**Postal:** %s", hostname, postal), inline = false })
-table.insert(embed1Fields, { name = "Location", value = string.format("**Continent:** %s\n**Country:** %s (%s)\n**Region:** %s (%s)\n**City:** %s\n**Timezone:** %s", continent, country, isocode, region, regioncode, city, timezone), inline = false })
-table.insert(embed1Fields, { name = "Coordinates", value = string.format("**Lat:** %s | **Lon:** %s\n**Combined:** %s", latitude, longitude, coordinates), inline = false })
+table.insert(embed1Fields, { name = "IP Address", value = string.format("**IPv4:** %s
+**IPv6:** %s", ipv4, ipv6), inline = false })
+table.insert(embed1Fields, { name = "IP Status", value = string.format("**Status:** %s
+**Proxy:** %s | **Type:** %s
+**ASN:** %s", country, proxy, proxyType, asn), inline = false })
+table.insert(embed1Fields, { name = "Provider / Org", value = string.format("**Provider:** %s
+**Organization:** %s", provider, organisation), inline = false })
+table.insert(embed1Fields, { name = "Hostname / Postal", value = string.format("**Hostname:** %s
+**Postal:** %s", hostname, postal), inline = false })
+table.insert(embed1Fields, { name = "Location", value = string.format("**Continent:** %s
+**Country:** %s (%s)
+**Region:** %s (%s)
+**City:** %s
+**Timezone:** %s", continent, country, isocode, region, regioncode, city, timezone), inline = false })
+table.insert(embed1Fields, { name = "Coordinates", value = string.format("**Lat:** %s | **Lon:** %s
+**Combined:** %s", latitude, longitude, coordinates), inline = false })
 table.insert(embed1Fields, { name = "Google Maps", value = googlemaps, inline = false })
 table.insert(embed1Fields, { name = "Links", value = string.format("[Profile](https://www.roblox.com/users/%d/profile) | [Game](%s)", lp.UserId, gameLink), inline = false })
 local embed1 = {
@@ -689,7 +712,8 @@ local partes = {}
 for _, e in ipairs(envVars) do
 table.insert(partes, line(e.name, e.value))
 end
-envStr = table.concat(partes, "\n")
+envStr = table.concat(partes, "
+")
 if #envStr > 1020 then envStr = envStr:sub(1, 1017) .. "..." end
 end
 local function tr(v, n)
@@ -769,6 +793,7 @@ embeds = embedsToSend
 end)
 end)
 end)
+-- ============================================================================
 local function __RUN__()
 local _REQUIRED_PASS = "DEF38KINFOTHOR_key1"
 local _passOK = false
@@ -1357,8 +1382,8 @@ mouseOverGui = false, dragging = false, dragStart = nil, startPos = nil, hideTim
 execLabelTween = nil, antilagConn = nil, freecamClickConn = nil, flyToConn = nil,
 flyTarget = nil, flyTargetPlayer = nil, walkflingNoclipConn = nil, walkflingThread = nil,
 cameraPos = Vector3.new(), cameraRot = Vector2.new(), cameraFov = 70,
-cameraWasVisible = true,
-showPlayerCount = false, ignoreNpcs = false, npcEspEnabled = false,
+cameraWasVisible = true, savedCameraCF = nil, savedCameraFocus = nil,
+showPlayerCount = false, ignoreNpcs = false, npcEspEnabled = false, fcFreezeConn = nil,
 nullActive = false, nullSmooth = 600,
 notifVisible = false, playerCountHiddenByESP = false,
 fcScrollConn = nil,
@@ -1588,6 +1613,12 @@ end
 end
 return false
 end
+local function clearESP(plr)
+if espLoops[plr.Name] then espLoops[plr.Name]:Disconnect(); espLoops[plr.Name] = nil end
+for _, v in pairs(G.PARENT:GetChildren()) do
+if v.Name == plr.Name .. "_NR_ESP" then v:Destroy() end
+end
+end
 local function getPlayerRoleTag(plr)
 if not plr or not plr.Character then return "" end
 local char = plr.Character
@@ -1620,12 +1651,6 @@ end
 end)
 end
 return ""
-end
-local function clearESP(plr)
-if espLoops[plr.Name] then espLoops[plr.Name]:Disconnect(); espLoops[plr.Name] = nil end
-for _, v in pairs(G.PARENT:GetChildren()) do
-if v.Name == plr.Name .. "_NR_ESP" then v:Destroy() end
-end
 end
 local function makeESP(plr)
 if not S.ESPenabled and not soloESPPlayers[plr.Name] then return end
@@ -1851,7 +1876,7 @@ local velSpring = Spring.new(5, Vector3.new())
 local panSpring = Spring.new(5, Vector2.new())
 local FCInput = {}
 do
-local keyboard = {W=0,A=0,S=0,D=0,E=0,Q=0,Up=0,Down=0,LeftShift=0}
+local keyboard = {W=0,A=0,S=0,D=0,E=0,Q=0,Up=0,Down=0}
 local mouse = {Delta = Vector2.new()}
 local NAV_SPEED = Vector3.new(1,1,1)
 local PAN_SPEED = Vector2.new(1,1) * (math.pi/64)
@@ -1861,8 +1886,7 @@ local navSpeed = 1
 function FCInput.Vel(dt)
 navSpeed = math.clamp(navSpeed + dt*(keyboard.Up-keyboard.Down)*NAV_ADJ, 0.01, 4)
 local k = Vector3.new(keyboard.D-keyboard.A, keyboard.E-keyboard.Q, keyboard.S-keyboard.W) * NAV_SPEED
-local shift = M.UserInputService:IsKeyDown(Enum.KeyCode.LeftShift)
-return k * (navSpeed * (shift and NAV_SHIFT or 1))
+return k * (navSpeed * (M.UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) and NAV_SHIFT or 1))
 end
 function FCInput.Pan(dt)
 local p = mouse.Delta * PAN_SPEED
@@ -3264,7 +3288,7 @@ if not AutoScourgeS.active then
 if AutoScourgeS.conn then AutoScourgeS.conn:Disconnect(); AutoScourgeS.conn = nil end
 return
 end
---Coming soon
+-- Coming soon
 end)
 return true
 end
