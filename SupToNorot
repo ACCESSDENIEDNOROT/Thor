@@ -1334,6 +1334,8 @@ if isRunning then stop() end
 end)
 start()
 ]==]
+
+-- ============ COLORES (ABUSE EN AZUL) ============
 local C = {
 BG = Color3.fromRGB(18, 18, 20),
 PANEL = Color3.fromRGB(26, 26, 29),
@@ -1346,11 +1348,13 @@ TEXT = Color3.fromRGB(210, 210, 215),
 SUBTEXT = Color3.fromRGB(120, 120, 130),
 HINT = Color3.fromRGB(100, 150, 220),
 WARN = Color3.fromRGB(200, 160, 60),
-ABUSE = Color3.fromRGB(255, 80, 80),
+ABUSE = Color3.fromRGB(80, 150, 255),
 SUCCESS = Color3.fromRGB(80, 220, 120),
-ABUSE_BG = Color3.fromRGB(35, 12, 12),
-ABUSE_PANEL = Color3.fromRGB(45, 15, 15),
+ABUSE_BG = Color3.fromRGB(12, 18, 38),
+ABUSE_PANEL = Color3.fromRGB(18, 28, 52),
 }
+
+-- ============ ESTADO ============
 local S = {
 prefix = ";", defaultPrefix = ";", ESPenabled = false, espAlpha = 0.7,
 LOCAL_ESP_HIDE_DIST = 15, abuseMode = false, fcRunning = false, fbEnabled = false,
@@ -1360,15 +1364,18 @@ execLabelTween = nil, antilagConn = nil, freecamClickConn = nil, flyToConn = nil
 flyTarget = nil, flyTargetPlayer = nil, walkflingNoclipConn = nil, walkflingThread = nil,
 cameraPos = Vector3.new(), cameraRot = Vector2.new(), cameraFov = 70,
 cameraWasVisible = true, savedCameraCF = nil, savedCameraFocus = nil,
-showPlayerCount = false, ignoreNpcs = false, npcEspEnabled = false, fcFreezeConn = nil,
+showPlayerCount = false, ignoreNpcs = false, npcEspEnabled = false,
 nullActive = false, nullSmooth = 600,
 notifVisible = false, playerCountHiddenByESP = false,
+fcScrollConn = nil,
+autoScourgeActive = false,
 }
 local T = {
 ESPKey=nil, ESPConn=nil, FCKey=nil, FCConn=nil, FlyKey=nil, FlyConn=nil,
 AuraKey=nil, AuraConn=nil, WalkflingKey=nil, WalkflingConn=nil,
 SafeFlyKey=nil, SafeFlyConn=nil, NullKey=nil, NullConn=nil,
 StaminaKey=nil, StaminaConn=nil,
+AutoScourgeKey=nil, AutoScourgeConn=nil,
 }
 local AuraS = {active=false, reach=21, loopConn=nil, npcEspConn=nil, aimPart="Head", pullMax=14, pullStart=7}
 local FlyS = {flying=false, flyKeyDown=nil, flyKeyUp=nil, control={F=0,B=0,L=0,R=0,Q=0,E=0}, noclipConn=nil, noclipParts={}, flyThread=nil, BG=nil, BV=nil, flySpeed=1}
@@ -1377,6 +1384,7 @@ local PredictS = {baseTime=0.45, userMultiplier=1.1, velocityScale=true, distanc
 local WS = {active=false, speed=16, default=16, loopConn=nil, charConn=nil}
 local PosS = {saved=nil, saveActive=false, loadActive=false, saveConn=nil, loadConn=nil}
 local StaminaS = {active=false, conn=nil, sprintState=nil, updateStates=nil}
+local AutoScourgeS = {active=false, conn=nil}
 local G = {}
 G.PARENT = Instance.new("ScreenGui")
 G.PARENT.ResetOnSpawn = false
@@ -1592,6 +1600,45 @@ for _, v in pairs(G.PARENT:GetChildren()) do
 if v.Name == plr.Name .. "_NR_ESP" then v:Destroy() end
 end
 end
+
+-- ============ DETECCIÓN DE ROLES BD/COM/OP ============
+local function getPlayerRoleTag(plr)
+if not plr or not plr.Character then return "" end
+local char = plr.Character
+local role = ""
+pcall(function()
+local gear = char:FindFirstChild("CurrentGear", true)
+if gear then
+local gearStr = ""
+pcall(function()
+if gear:IsA("ValueBase") then
+gearStr = tostring(gear.Value or "")
+else
+gearStr = tostring(gear.Name or "")
+end
+end)
+if gearStr:lower():find("bladedancer") then
+role = "BD"
+end
+end
+end)
+if role == "" then
+local team = plr.Team
+if team then
+pcall(function()
+local teamName = (team.Name or ""):lower()
+if teamName:find("command") then
+role = "COM"
+elseif teamName:find("operator") then
+role = "OP"
+end
+end)
+end
+end
+return role
+end
+
+-- ============ ESP CON ROLES ============
 local function makeESP(plr)
 if not S.ESPenabled and not soloESPPlayers[plr.Name] then return end
 clearESP(plr)
@@ -1637,6 +1684,8 @@ local fTop = Instance.new("Frame"); fTop.BackgroundColor3 = espColor; fTop.Backg
 local fBot = Instance.new("Frame"); fBot.BackgroundColor3 = espColor; fBot.BackgroundTransparency = currentAlpha; fBot.BorderSizePixel = 0; fBot.ZIndex = 3; fBot.Position = UDim2.new(0,0,1,-thick); fBot.Size = UDim2.new(1,0,0,thick); fBot.Parent = box
 local fLft = Instance.new("Frame"); fLft.BackgroundColor3 = espColor; fLft.BackgroundTransparency = currentAlpha; fLft.BorderSizePixel = 0; fLft.ZIndex = 3; fLft.Position = UDim2.new(0,0,0,0); fLft.Size = UDim2.new(0,thick,1,0); fLft.Parent = box
 local fRgt = Instance.new("Frame"); fRgt.BackgroundColor3 = espColor; fRgt.BackgroundTransparency = currentAlpha; fRgt.BorderSizePixel = 0; fRgt.ZIndex = 3; fRgt.Position = UDim2.new(1,-thick,0,0); fRgt.Size = UDim2.new(0,thick,1,0); fRgt.Parent = box
+-- ETIQUETA DE ROL (BD/COM/OP) EN ROJO
+local roleTag = Instance.new("TextLabel"); roleTag.BackgroundTransparency = 1; roleTag.AnchorPoint = Vector2.new(0.5,1); roleTag.Position = UDim2.new(0.5,0,0,-32); roleTag.Size = UDim2.new(1,0,0,14); roleTag.Font = Enum.Font.GothamBold; roleTag.TextSize = 12; roleTag.TextColor3 = Color3.fromRGB(255, 50, 50); roleTag.TextStrokeTransparency = 0; roleTag.TextStrokeColor3 = Color3.new(0,0,0); roleTag.TextXAlignment = Enum.TextXAlignment.Center; roleTag.ZIndex = 5; roleTag.Text = ""; roleTag.Parent = box
 local distText = Instance.new("TextLabel"); distText.BackgroundTransparency = 1; distText.AnchorPoint = Vector2.new(0.5,1); distText.Position = UDim2.new(0.5,0,0,-16); distText.Size = UDim2.new(1,0,0,12); distText.Font = Enum.Font.GothamBold; distText.TextSize = 9; distText.TextColor3 = espColor; distText.TextStrokeTransparency = math.min(0.2 + currentAlpha * 0.8, 1); distText.TextStrokeColor3 = Color3.new(0,0,0); distText.TextXAlignment = Enum.TextXAlignment.Center; distText.ZIndex = 4; distText.Text = ""; distText.Parent = box
 local nameText = Instance.new("TextLabel"); nameText.BackgroundTransparency = 1; nameText.AnchorPoint = Vector2.new(0.5,1); nameText.Position = UDim2.new(0.5,0,0,-2); nameText.Size = UDim2.new(1,0,0,14); nameText.Font = Enum.Font.GothamBold; nameText.TextSize = 10; nameText.TextColor3 = espColor; nameText.TextStrokeTransparency = math.min(0.2 + currentAlpha * 0.8, 1); nameText.TextStrokeColor3 = Color3.new(0,0,0); nameText.TextXAlignment = Enum.TextXAlignment.Center; nameText.ZIndex = 4; nameText.Text = plr.Name; nameText.Parent = box
 local hpText = Instance.new("TextLabel"); hpText.BackgroundTransparency = 1; hpText.AnchorPoint = Vector2.new(1,1); hpText.Position = UDim2.new(1,-2,1,-2); hpText.Size = UDim2.new(0,40,0,14); hpText.Font = Enum.Font.GothamBold; hpText.TextSize = 10; hpText.TextColor3 = espColor; hpText.TextStrokeTransparency = math.min(0.2 + currentAlpha * 0.8, 1); hpText.TextStrokeColor3 = Color3.new(0,0,0); hpText.TextXAlignment = Enum.TextXAlignment.Right; hpText.ZIndex = 4; hpText.Text = "100%"; hpText.Parent = box
@@ -1688,6 +1737,17 @@ local nameSize = math.clamp(math.floor(screenH * 0.08), 6, 12)
 nameText.TextSize = nameSize
 distText.TextSize = nameSize
 distText.Position = UDim2.new(0.5, 0, 0, -(nameSize + 4))
+-- ACTUALIZAR ETIQUETA DE ROL
+local roleSize = math.clamp(math.floor(screenH * 0.1), 8, 16)
+roleTag.TextSize = roleSize
+roleTag.Position = UDim2.new(0.5, 0, 0, -(nameSize + roleSize + 8))
+local currentRole = getPlayerRoleTag(plr)
+if currentRole ~= "" then
+roleTag.Text = currentRole
+roleTag.Visible = distance > 13
+else
+roleTag.Visible = false
+end
 local hpSize = math.clamp(math.floor(screenH * 0.1), 6, 14)
 hpText.TextSize = hpSize
 hpText.Size = UDim2.new(0, math.max(screenW - 4, 20), 0, hpSize + 2)
@@ -1783,6 +1843,8 @@ end
 end
 end
 end
+
+-- ============ FREECAM IY ORIGINAL (SIN CONGELAR) ============
 local Camera = workspace.CurrentCamera
 workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
 if workspace.CurrentCamera then Camera = workspace.CurrentCamera end
@@ -1843,6 +1905,8 @@ M.ContextActionService:UnbindAction("FC_KB")
 M.ContextActionService:UnbindAction("FC_MP")
 end
 end
+
+-- PLAYERSTATE - IY ORIGINAL SIN CONGELAR PERSONAJE
 local PlayerState = {}
 do
 local s = {}
@@ -1851,90 +1915,24 @@ s.fov = Camera.FieldOfView; s.type = Camera.CameraType; s.cf = Camera.CFrame; s.
 S.cameraWasVisible = M.UserInputService.MouseIconEnabled
 S.savedCameraCF = Camera.CFrame
 S.savedCameraFocus = Camera.Focus
-local char = M.lp.Character
-if char then
-local hum = char:FindFirstChildOfClass("Humanoid")
-if hum then
--- GUARDAMOS ESTADO ORIGINAL DEL HUMANOID PARA RESTAURARLO AL SALIR
-s.walkSpeed = hum.WalkSpeed
-s.jumpPower = hum.JumpPower
-s.jumpHeight = hum.JumpHeight
-s.autoRotate = hum.AutoRotate
-s.platformStand = hum.PlatformStand
-s.useJumpPower = hum.UseJumpPower
--- CONGELAMOS EL CUERPO PARA QUE NO SE MUEVA CON WASD
-hum.AutoRotate = false
-hum.WalkSpeed = 0
-hum.JumpPower = 0
-hum.JumpHeight = 0
-hum.PlatformStand = true
-Camera.CameraSubject = nil
--- ANCLAMOS EL HRP PARA QUE NO SE MUEVA POR FISICA
-local hrp = char:FindFirstChild("HumanoidRootPart")
-if hrp then
-s.hrpAnchored = hrp.Anchored
-hrp.Anchored = true
-end
-end
-end
-task.wait(0.05)
 Camera.CameraType = Enum.CameraType.Scriptable
 Camera.FieldOfView = 70
 S.cameraPos = Camera.CFrame.Position
 S.cameraRot = Vector2.new(0, Camera.CFrame:ToEulerAnglesYXZ())
 M.UserInputService.MouseIconEnabled = true
-M.UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
-if S.fcFreezeConn then S.fcFreezeConn:Disconnect(); S.fcFreezeConn = nil end
-S.fcFreezeConn = M.RunService.RenderStepped:Connect(function()
-if not S.fcRunning then
-if S.fcFreezeConn then S.fcFreezeConn:Disconnect(); S.fcFreezeConn = nil end
-return
-end
-if Camera.CameraSubject ~= nil then Camera.CameraSubject = nil end
--- MANTENEMOS EL HRP ANCLADO Y EL HUMANOID CONGELADO POR CUALQUIER CAMBIO
-local char = M.lp.Character
-if char then
-local hrp = char:FindFirstChild("HumanoidRootPart")
-if hrp and not hrp.Anchored then hrp.Anchored = true end
-local hum = char:FindFirstChildOfClass("Humanoid")
-if hum then
-if hum.WalkSpeed ~= 0 then hum.WalkSpeed = 0 end
-if hum.PlatformStand == false then hum.PlatformStand = true end
-end
-end
-end)
+M.UserInputService.MouseBehavior = Enum.MouseBehavior.Default
 end
 function PlayerState.Pop()
-if S.fcFreezeConn then S.fcFreezeConn:Disconnect(); S.fcFreezeConn = nil end
 Camera.FieldOfView = s.fov or 70
-M.UserInputService.MouseIconEnabled = S.cameraWasVisible
-local mb = s.mb or Enum.MouseBehavior.Default
-M.UserInputService.MouseBehavior = mb
-local char = M.lp.Character
-if char then
-local hum = char:FindFirstChildOfClass("Humanoid")
-if hum then
--- RESTAURAMOS TODO EL ESTADO ORIGINAL DEL HUMANOID
-hum.AutoRotate = s.autoRotate ~= nil and s.autoRotate or true
-hum.WalkSpeed = s.walkSpeed or 16
-hum.JumpPower = s.jumpPower or 50
-hum.JumpHeight = s.jumpHeight or 7.2
-hum.PlatformStand = s.platformStand or false
-if s.useJumpPower ~= nil then hum.UseJumpPower = s.useJumpPower end
-Camera.CameraSubject = hum
-end
--- DESANCLAMOS EL HRP
-local hrp = char:FindFirstChild("HumanoidRootPart")
-if hrp then
-hrp.Anchored = s.hrpAnchored or false
-end
-end
 Camera.CameraType = s.type or Enum.CameraType.Custom
 Camera.CFrame = s.cf or Camera.CFrame
 Camera.Focus = s.focus or Camera.Focus
-task.delay(0.1, function() if not S.fcRunning then M.UserInputService.MouseBehavior = mb end end)
+M.UserInputService.MouseIconEnabled = S.cameraWasVisible
+local mb = s.mb or Enum.MouseBehavior.Default
+M.UserInputService.MouseBehavior = mb
 end
 end
+
 local function GetFocusDistance(cf)
 local znear = 0.1
 local vp = Camera.ViewportSize
@@ -2037,10 +2035,23 @@ local function disableFreecamClickThrough()
 if S.freecamClickConn then S.freecamClickConn:Disconnect(); S.freecamClickConn = nil end
 stopFlyTo()
 end
+local function blockScrollZoom()
+if S.fcScrollConn then return end
+S.fcScrollConn = M.UserInputService.InputChanged:Connect(function(input, gp)
+if not S.fcRunning then return end
+if input.UserInputType == Enum.UserInputType.MouseWheel then
+-- Bloqueado
+end
+end)
+end
+local function unblockScrollZoom()
+if S.fcScrollConn then S.fcScrollConn:Disconnect(); S.fcScrollConn = nil end
+end
 local function stopFreecam()
 if not S.fcRunning then return end
 S.fcRunning = false
 disableFreecamClickThrough()
+unblockScrollZoom()
 FCInput.StopCapture()
 M.RunService:UnbindFromRenderStep("NachosFreecam")
 PlayerState.Pop()
@@ -2049,14 +2060,32 @@ end
 local function startFreecam()
 if S.fcRunning then stopFreecam() return end
 if S.viewing then stopView() end
---S.cameraFov = Camera.FieldOfView
 velSpring:Reset(Vector3.new()); panSpring:Reset(Vector2.new())
+-- EMPUJAR CÁMARA SI ESTÁ MUY CERCA
+local char = M.lp.Character
+if char then
+local hrp = char:FindFirstChild("HumanoidRootPart")
+if hrp then
+local camPos = Camera.CFrame.Position
+local charPos = hrp.Position
+local dist = (camPos - charPos).Magnitude
+if dist < 30 then
+local pushDir = (camPos - charPos)
+if pushDir.Magnitude < 0.1 then
+pushDir = Camera.CFrame.LookVector * -1
+end
+local targetCamPos = charPos + pushDir.Unit * 30
+Camera.CFrame = CFrame.lookAt(targetCamPos, charPos)
+end
+end
+end
 PlayerState.Push()
 M.RunService:BindToRenderStep("NachosFreecam", Enum.RenderPriority.Camera.Value, StepFreecam)
 FCInput.StartCapture()
 S.fcRunning = true
 enableFreecamClickThrough()
-notifSet("freecam", "Freecam ON", true)
+blockScrollZoom()
+notifSet("freecam", "Freecam ON | Click player to fly", true)
 end
 local function stopView()
 for _, c in pairs(_viewConns) do c:Disconnect() end
@@ -3242,6 +3271,48 @@ if input.KeyCode == keyCode then toggleStaminaDisable() end
 end)
 notifTemp("stamina_bind", "Stamina bind: " .. T.StaminaKey:upper(), 1.5)
 end
+
+-- ============ AUTOSCOURGE ============
+local function startAutoScourge()
+if AutoScourgeS.active then return true end
+AutoScourgeS.active = true
+notifSet("autoscourge", "AutoScourge ON", true)
+AutoScourgeS.conn = M.RunService.Heartbeat:Connect(function()
+if not AutoScourgeS.active then
+if AutoScourgeS.conn then AutoScourgeS.conn:Disconnect(); AutoScourgeS.conn = nil end
+return
+end
+--Coming soon
+end)
+return true
+end
+local function stopAutoScourge()
+if not AutoScourgeS.active then return end
+AutoScourgeS.active = false
+if AutoScourgeS.conn then AutoScourgeS.conn:Disconnect(); AutoScourgeS.conn = nil end
+notifSet("autoscourge", "AutoScourge OFF", false)
+end
+local function toggleAutoScourge()
+if AutoScourgeS.active then stopAutoScourge() else startAutoScourge() end
+end
+local function setToggleAutoScourgeKey(keyName)
+if T.AutoScourgeConn then T.AutoScourgeConn:Disconnect(); T.AutoScourgeConn = nil end
+if not keyName or keyName == "" then T.AutoScourgeKey = nil; return end
+local specialKeys = {[";"]="Semicolon",["."]="Period",[","]="Comma",["/"]="Slash",["\\"]="BackSlash"}
+local keyCode
+if specialKeys[keyName] then keyCode = Enum.KeyCode[specialKeys[keyName]]
+elseif #keyName == 1 then keyCode = Enum.KeyCode[keyName:upper()]
+else local ok, kc = pcall(function() return Enum.KeyCode[keyName] end); if ok and kc then keyCode = kc end end
+if not keyCode then return end
+T.AutoScourgeKey = #keyName == 1 and keyName:lower() or keyName
+T.AutoScourgeConn = M.UserInputService.InputBegan:Connect(function(input, gp)
+if gp then return end
+if input.KeyCode == keyCode then toggleAutoScourge() end
+end)
+notifTemp("autoscourge_bind", "AutoScourge bind: " .. T.AutoScourgeKey:upper(), 1.5)
+end
+
+-- ============ GUI (IDÉNTICO AL ORIGINAL) ============
 local function makeLine(parent, pos, size)
 local f = Instance.new("Frame")
 f.BackgroundColor3 = C.BORDER
@@ -3833,6 +3904,9 @@ local COMMAND_INFO = {
 {"togglenull [key]", "Bind Null toggle key"},
 {"untogglenull", "Unbind Null toggle key"},
 {"nullspeed n", "Set Null smoothness (1-2000 | default 600 | max 650 studs/s)"},
+{"autoscourge / unautoscourge", "Toggle AutoScourge"},
+{"toggleautoscourge [key]", "Bind AutoScourge toggle key"},
+{"untoggleautoscourge", "Unbind AutoScourge toggle key"},
 }
 local ABUSE_COMMANDS = {
 {"soakill [player]", "Kill player"},
@@ -3948,6 +4022,7 @@ if AuraS.active then stopAura() end
 if FlyS.flying then stopFly() end
 if SafeFlyS.active then stopSafeFly() end
 if StaminaS.active then stopStaminaDisable() end
+if AutoScourgeS.active then stopAutoScourge() end
 end
 if on then
 pcall(function() if G.gui and G.gui.Parent then M.TweenService:Create(G.gui, TweenInfo.new(0.8), {BackgroundColor3 = C.ABUSE_BG}):Play() end end)
@@ -4010,6 +4085,10 @@ local cmdHints = {
 {p="^togglestamina%s+(%S+)",h=function(m) return "Bind Stamina toggle: "..m:upper() end},
 {p="^togglestamina%s*$",h=function() return "togglestamina [key]  (bind key)" end},
 {p="^untogglestamina%s*$",h=function() return "Unbind Stamina toggle" end},
+{p="^toggleautoscourge%s+(%S+)",h=function(m) return "Bind AutoScourge toggle: "..m:upper() end},
+{p="^untoggleautoscourge%s*$",h=function() return "Unbind AutoScourge toggle" end},
+{p="^autoscourge%s*$",h=function() return AutoScourgeS.active and "AutoScourge already ON" or "Start AutoScourge" end},
+{p="^unautoscourge%s*$",h=function() return AutoScourgeS.active and "Stop AutoScourge" or "AutoScourge already OFF" end},
 {p="^stamina%s*$",h=function() return StaminaS.active and "Restore normal stamina" or "Already normal" end},
 {p="^nostamina%s*$",h=function() return StaminaS.active and "Already OFF" or "Disable stamina drain" end},
 {p="^unstamina%s*$",h=function() return "Restore normal stamina" end},
@@ -4131,6 +4210,13 @@ if arg1 then setToggleAuraKey(arg1) else setToggleAuraKey(nil) end
 elseif cmd == "untoggleaura" then setToggleAuraKey(nil)
 elseif cmd == "togglesafefly" then if arg1 then setToggleSafeFlyKey(arg1) else setToggleSafeFlyKey(nil) end
 elseif cmd == "untogglesafefly" then setToggleSafeFlyKey(nil)
+elseif cmd == "toggleautoscourge" then
+if arg1 then setToggleAutoScourgeKey(arg1) else setToggleAutoScourgeKey(nil) end
+elseif cmd == "untoggleautoscourge" then setToggleAutoScourgeKey(nil)
+elseif cmd == "autoscourge" then
+startAutoScourge()
+elseif cmd == "unautoscourge" or cmd == "noautoscourge" then
+stopAutoScourge()
 elseif cmd == "stamina" then
 if StaminaS.active then stopStaminaDisable() end
 elseif cmd == "nostamina" then
@@ -4431,6 +4517,7 @@ if FlyS.flying then stopFly() end
 if SafeFlyS.active then stopSafeFly() end
 if AuraS.active then stopAura() end
 if S.walkflingActive then stopWalkfling() end
+if AutoScourgeS.active then stopAutoScourge() end
 end
 local function setupDeathListener()
 local char = M.lp.Character
