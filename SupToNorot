@@ -1359,19 +1359,19 @@ mouseOverGui = false, dragging = false, dragStart = nil, startPos = nil, hideTim
 execLabelTween = nil, antilagConn = nil, freecamClickConn = nil, flyToConn = nil,
 flyTarget = nil, flyTargetPlayer = nil, walkflingNoclipConn = nil, walkflingThread = nil,
 cameraPos = Vector3.new(), cameraRot = Vector2.new(), cameraFov = 70,
-cameraWasVisible = true, savedCameraCF = nil, savedCameraFocus = nil,
+cameraWasVisible = true,
 showPlayerCount = false, ignoreNpcs = false, npcEspEnabled = false,
 nullActive = false, nullSmooth = 600,
 notifVisible = false, playerCountHiddenByESP = false,
 fcScrollConn = nil,
-autoScourgeActive = false,
+scourgeActive = false,
 }
 local T = {
 ESPKey=nil, ESPConn=nil, FCKey=nil, FCConn=nil, FlyKey=nil, FlyConn=nil,
 AuraKey=nil, AuraConn=nil, WalkflingKey=nil, WalkflingConn=nil,
 SafeFlyKey=nil, SafeFlyConn=nil, NullKey=nil, NullConn=nil,
 StaminaKey=nil, StaminaConn=nil,
-AutoScourgeKey=nil, AutoScourgeConn=nil,
+ScourgeKey=nil, ScourgeConn=nil,
 }
 local AuraS = {active=false, reach=21, loopConn=nil, npcEspConn=nil, aimPart="Head", pullMax=14, pullStart=7}
 local FlyS = {flying=false, flyKeyDown=nil, flyKeyUp=nil, control={F=0,B=0,L=0,R=0,Q=0,E=0}, noclipConn=nil, noclipParts={}, flyThread=nil, BG=nil, BV=nil, flySpeed=1}
@@ -1380,7 +1380,7 @@ local PredictS = {baseTime=0.45, userMultiplier=1.1, velocityScale=true, distanc
 local WS = {active=false, speed=16, default=16, loopConn=nil, charConn=nil}
 local PosS = {saved=nil, saveActive=false, loadActive=false, saveConn=nil, loadConn=nil}
 local StaminaS = {active=false, conn=nil, sprintState=nil, updateStates=nil}
-local AutoScourgeS = {active=false, conn=nil, alignPos=nil, alignOri=nil, heldAtt=nil, touched={}}
+local ScourgeS = {active=false, conn=nil, BG=nil, BV=nil, touched={}, box=nil, savedHum=nil}
 local G = {}
 G.PARENT = Instance.new("ScreenGui")
 G.PARENT.ResetOnSpawn = false
@@ -1590,38 +1590,73 @@ end
 end
 return false
 end
+-- ============================================================================
+-- DETECCION DE ROL (BD / COM / OP) - ARREGLADA
+-- Busca la PALABRA dentro de cualquier texto, sin importar mayusculas,
+-- y aunque tenga mas palabras despues ("operator insano", "BlaDeDaNcEr Helmet")
+-- ============================================================================
+local ROLE_WORDS = {
+{word = "bladedancer", tag = "BD"},
+{word = "commander",   tag = "COM"},
+{word = "operator",    tag = "OP"},
+}
 local function getPlayerRoleTag(plr)
-if not plr or not plr.Character then return "" end
+if not plr then return "" end
 local char = plr.Character
+if not char then return "" end
+local found = ""
+local function checkText(txt)
+if found ~= "" then return end
+if type(txt) ~= "string" or txt == "" then return end
+local low = txt:lower()
+for _, r in ipairs(ROLE_WORDS) do
+if low:find(r.word, 1, true) then
+found = r.tag
+return
+end
+end
+end
+local function checkInstance(inst)
+if not inst then return end
+checkText(inst.Name)
+pcall(function()
+if inst:IsA("ValueBase") then
+checkText(tostring(inst.Value))
+end
+end)
+pcall(function()
+for k, v in pairs(inst:GetAttributes()) do
+checkText(tostring(k))
+if type(v) == "string" then checkText(v) end
+end
+end)
+end
 pcall(function()
 local gear = char:FindFirstChild("CurrentGear", true)
 if gear then
-local gearStr = ""
+checkInstance(gear)
+for _, d in ipairs(gear:GetChildren()) do
+checkInstance(d)
+end
+for _, d in ipairs(gear:GetDescendants()) do
+checkInstance(d)
+end
+end
+end)
+if found == "" then
 pcall(function()
-if gear:IsA("ValueBase") then
-gearStr = tostring(gear.Value or "")
-else
-gearStr = tostring(gear.Name or "")
+for _, d in ipairs(char:GetChildren()) do
+checkInstance(d)
 end
 end)
-if gearStr:lower():find("bladedancer") then
-return "BD"
 end
-end
-end)
+if found == "" then
+pcall(function()
 local team = plr.Team
-if team then
-pcall(function()
-local teamName = (team.Name or ""):lower()
-if teamName:find("command") then
-return "COM"
-end
-if teamName:find("operator") then
-return "OP"
-end
+if team then checkText(team.Name) end
 end)
 end
-return ""
+return found
 end
 local function clearESP(plr)
 if espLoops[plr.Name] then espLoops[plr.Name]:Disconnect(); espLoops[plr.Name] = nil end
@@ -1674,7 +1709,7 @@ local fTop = Instance.new("Frame"); fTop.BackgroundColor3 = espColor; fTop.Backg
 local fBot = Instance.new("Frame"); fBot.BackgroundColor3 = espColor; fBot.BackgroundTransparency = currentAlpha; fBot.BorderSizePixel = 0; fBot.ZIndex = 3; fBot.Position = UDim2.new(0,0,1,-thick); fBot.Size = UDim2.new(1,0,0,thick); fBot.Parent = box
 local fLft = Instance.new("Frame"); fLft.BackgroundColor3 = espColor; fLft.BackgroundTransparency = currentAlpha; fLft.BorderSizePixel = 0; fLft.ZIndex = 3; fLft.Position = UDim2.new(0,0,0,0); fLft.Size = UDim2.new(0,thick,1,0); fLft.Parent = box
 local fRgt = Instance.new("Frame"); fRgt.BackgroundColor3 = espColor; fRgt.BackgroundTransparency = currentAlpha; fRgt.BorderSizePixel = 0; fRgt.ZIndex = 3; fRgt.Position = UDim2.new(1,-thick,0,0); fRgt.Size = UDim2.new(0,thick,1,0); fRgt.Parent = box
-local roleTag = Instance.new("TextLabel"); roleTag.BackgroundTransparency = 1; roleTag.AnchorPoint = Vector2.new(0.5,1); roleTag.Position = UDim2.new(0.5,0,0,-32); roleTag.Size = UDim2.new(1,0,0,14); roleTag.Font = Enum.Font.GothamBold; roleTag.TextSize = 12; roleTag.TextColor3 = Color3.fromRGB(255, 50, 50); roleTag.TextStrokeTransparency = 0; roleTag.TextStrokeColor3 = Color3.new(0,0,0); roleTag.TextXAlignment = Enum.TextXAlignment.Center; roleTag.ZIndex = 5; roleTag.Text = ""; roleTag.Parent = box
+local roleTag = Instance.new("TextLabel"); roleTag.Name = "RoleTag"; roleTag.BackgroundTransparency = 1; roleTag.AnchorPoint = Vector2.new(0.5,1); roleTag.Position = UDim2.new(0.5,0,0,-32); roleTag.Size = UDim2.new(1,0,0,18); roleTag.Font = Enum.Font.GothamBold; roleTag.TextSize = 14; roleTag.TextColor3 = Color3.fromRGB(255, 50, 50); roleTag.TextStrokeTransparency = 0; roleTag.TextStrokeColor3 = Color3.new(0,0,0); roleTag.TextXAlignment = Enum.TextXAlignment.Center; roleTag.ZIndex = 6; roleTag.Text = ""; roleTag.Visible = false; roleTag.Parent = box
 local distText = Instance.new("TextLabel"); distText.BackgroundTransparency = 1; distText.AnchorPoint = Vector2.new(0.5,1); distText.Position = UDim2.new(0.5,0,0,-16); distText.Size = UDim2.new(1,0,0,12); distText.Font = Enum.Font.GothamBold; distText.TextSize = 9; distText.TextColor3 = espColor; distText.TextStrokeTransparency = math.min(0.2 + currentAlpha * 0.8, 1); distText.TextStrokeColor3 = Color3.new(0,0,0); distText.TextXAlignment = Enum.TextXAlignment.Center; distText.ZIndex = 4; distText.Text = ""; distText.Parent = box
 local nameText = Instance.new("TextLabel"); nameText.BackgroundTransparency = 1; nameText.AnchorPoint = Vector2.new(0.5,1); nameText.Position = UDim2.new(0.5,0,0,-2); nameText.Size = UDim2.new(1,0,0,14); nameText.Font = Enum.Font.GothamBold; nameText.TextSize = 10; nameText.TextColor3 = espColor; nameText.TextStrokeTransparency = math.min(0.2 + currentAlpha * 0.8, 1); nameText.TextStrokeColor3 = Color3.new(0,0,0); nameText.TextXAlignment = Enum.TextXAlignment.Center; nameText.ZIndex = 4; nameText.Text = plr.Name; nameText.Parent = box
 local hpText = Instance.new("TextLabel"); hpText.BackgroundTransparency = 1; hpText.AnchorPoint = Vector2.new(1,1); hpText.Position = UDim2.new(1,-2,1,-2); hpText.Size = UDim2.new(0,40,0,14); hpText.Font = Enum.Font.GothamBold; hpText.TextSize = 10; hpText.TextColor3 = espColor; hpText.TextStrokeTransparency = math.min(0.2 + currentAlpha * 0.8, 1); hpText.TextStrokeColor3 = Color3.new(0,0,0); hpText.TextXAlignment = Enum.TextXAlignment.Right; hpText.ZIndex = 4; hpText.Text = "100%"; hpText.Parent = box
@@ -1726,14 +1761,16 @@ local nameSize = math.clamp(math.floor(screenH * 0.08), 6, 12)
 nameText.TextSize = nameSize
 distText.TextSize = nameSize
 distText.Position = UDim2.new(0.5, 0, 0, -(nameSize + 4))
-local roleSize = math.clamp(math.floor(screenH * 0.1), 8, 16)
-roleTag.TextSize = roleSize
-roleTag.Position = UDim2.new(0.5, 0, 0, -(nameSize + roleSize + 8))
 local currentRole = getPlayerRoleTag(plr)
 if currentRole ~= "" then
+local roleSize = math.clamp(math.floor(screenH * 0.11), 9, 18)
+roleTag.TextSize = roleSize
+roleTag.Size = UDim2.new(1, 0, 0, roleSize + 4)
+roleTag.Position = UDim2.new(0.5, 0, 0, -(nameSize + roleSize + 10))
 roleTag.Text = currentRole
-roleTag.Visible = distance > 13
+roleTag.Visible = true
 else
+roleTag.Text = ""
 roleTag.Visible = false
 end
 local hpSize = math.clamp(math.floor(screenH * 0.1), 6, 14)
@@ -1825,7 +1862,11 @@ elseif parent and parent:IsA("ScreenGui") then child.BackgroundTransparency = ma
 end)
 end
 elseif child:IsA("TextLabel") then
-pcall(function() child.TextStrokeTransparency = math.min(0.2 + S.espAlpha * 0.8, 1) end)
+pcall(function()
+if child.Name ~= "RoleTag" then
+child.TextStrokeTransparency = math.min(0.2 + S.espAlpha * 0.8, 1)
+end
+end)
 end
 end
 end
@@ -1866,17 +1907,26 @@ local k = Vector3.new(keyboard.D-keyboard.A, keyboard.E-keyboard.Q, keyboard.S-k
 local shift = M.UserInputService:IsKeyDown(Enum.KeyCode.LeftShift)
 return k * (navSpeed * (shift and NAV_SHIFT or 1))
 end
+-- GIRO CON CLICK DERECHO ARRASTRANDO (mas el delta libre si el mouse esta capturado)
 function FCInput.Pan(dt)
 local p = mouse.Delta * PAN_SPEED
 mouse.Delta = Vector2.new()
+local ok, pressed = pcall(function()
+return M.UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2)
+end)
+if ok and pressed then
+local dok, d = pcall(function() return M.UserInputService:GetMouseDelta() end)
+if dok and d then
+p = p + Vector2.new(-d.Y, -d.X) * PAN_SPEED
+end
+end
 return p
 end
 local function Keypress(_, state, input)
 keyboard[input.KeyCode.Name] = state == Enum.UserInputState.Begin and 1 or 0
 return Enum.ContextActionResult.Sink
 end
-local function MousePan(_, _, input)
-mouse.Delta = Vector2.new(-input.Delta.Y, -input.Delta.X)
+local function WheelSink()
 return Enum.ContextActionResult.Sink
 end
 local function Zero(t) for k,v in pairs(t) do t[k]=v*0 end end
@@ -1884,12 +1934,12 @@ function FCInput.SetSpeed(v) NAV_SPEED = Vector3.new(v,v,v) end
 function FCInput.GetSpeed() return NAV_SPEED.X end
 function FCInput.StartCapture()
 M.ContextActionService:BindActionAtPriority("FC_KB", Keypress, false, INPUT_PRIORITY, Enum.KeyCode.W,Enum.KeyCode.A,Enum.KeyCode.S,Enum.KeyCode.D,Enum.KeyCode.E,Enum.KeyCode.Q,Enum.KeyCode.Up,Enum.KeyCode.Down)
-M.ContextActionService:BindActionAtPriority("FC_MP", MousePan, false, INPUT_PRIORITY, Enum.UserInputType.MouseMovement)
+M.ContextActionService:BindActionAtPriority("FC_WHEEL", WheelSink, false, INPUT_PRIORITY, Enum.UserInputType.MouseWheel)
 end
 function FCInput.StopCapture()
 navSpeed = 1; Zero(keyboard); Zero(mouse)
 M.ContextActionService:UnbindAction("FC_KB")
-M.ContextActionService:UnbindAction("FC_MP")
+M.ContextActionService:UnbindAction("FC_WHEEL")
 end
 end
 local PlayerState = {}
@@ -1903,7 +1953,6 @@ s.focus = Camera.Focus
 s.icon = M.UserInputService.MouseIconEnabled
 s.mb = M.UserInputService.MouseBehavior
 S.cameraWasVisible = M.UserInputService.MouseIconEnabled
--- SOLO CAMBIA LA CÁMARA, NO CONGELA EL CUERPO (COMO PEDISTE)
 Camera.CameraType = Enum.CameraType.Scriptable
 Camera.FieldOfView = 70
 S.cameraPos = Camera.CFrame.Position
@@ -2072,7 +2121,7 @@ FCInput.StartCapture()
 S.fcRunning = true
 enableFreecamClickThrough()
 blockScrollZoom()
-notifSet("freecam", "Freecam ON | Click player to fly", true)
+notifSet("freecam", "Freecam ON | RMB drag = look | Click player = fly", true)
 end
 local function stopView()
 for _, c in pairs(_viewConns) do c:Disconnect() end
@@ -3258,219 +3307,313 @@ if input.KeyCode == keyCode then toggleStaminaDisable() end
 end)
 notifTemp("stamina_bind", "Stamina bind: " .. T.StaminaKey:upper(), 1.5)
 end
-
 -- ============================================================================
--- AUTOSCOURGE INTEGRADO (SIN GUI, ESTABLE, SIN ATTACHMENTS)
+-- SCOURGE (antes autoscourge) - SIN GUI, SIN ATTACHMENTS, ESTABLE
 -- ============================================================================
-local BOX_CFRAME = CFrame.new(1100.908, -101.837, -62.708, 1,0,0, 0,1,0, 0,0,1)
-local BOX_SIZE = Vector3.new(34.815, 17.325, 18.367)
-local HOLD_POS = Vector3.new(1105.750, -95.917, -64.323)
-local EXIT_POS = Vector3.new(1105.750, -97.917, -64.323)
-local CAM_POS = Vector3.new(1090, -107, -62)
-local CAM_LOOK_OFFSET = Vector3.new(8, -4, 0)
-local FLIP_CFRAME = CFrame.Angles(math.pi, 0, 0)
-local BASE_TIME = 1796783928
-local SCRAPPER_NAME = "Scrapper Operator"
-local boxVisual = nil
-
-local function isInsideBox(pos)
-    local lp = BOX_CFRAME:PointToObjectSpace(pos)
-    local half = BOX_SIZE * 0.5
-    return math.abs(lp.X) <= half.X and math.abs(lp.Y) <= half.Y and math.abs(lp.Z) <= half.Z
+local SC_BOX_CFRAME = CFrame.new(1100.908, -101.837, -62.708, 1,0,0, 0,1,0, 0,0,1)
+local SC_BOX_SIZE = Vector3.new(34.815, 17.325, 18.367)
+local SC_HOLD_POS = Vector3.new(1105.750, -95.917, -64.323)
+local SC_EXIT_POS = Vector3.new(1105.750, -97.917, -64.323)
+local SC_CAM_POS = Vector3.new(1090, -107, -62)
+local SC_CAM_LOOK_OFFSET = Vector3.new(8, -4, 0)
+local SC_FLIP = CFrame.Angles(math.pi, -0, 0)
+local SC_BASE_TIME = 1796783928
+local SC_SCRAPPER_NAME = "Scrapper Operator"
+local function scIsInside(pos)
+local lp = SC_BOX_CFRAME:PointToObjectSpace(pos)
+local half = SC_BOX_SIZE * 0.5
+return math.abs(lp.X) <= half.X and math.abs(lp.Y) <= half.Y and math.abs(lp.Z) <= half.Z
 end
-
-local function getItem(name)
-    local char = M.lp.Character
-    if char then
-        local item = char:FindFirstChild(name)
-        if item then return item end
-    end
-    local bp = M.lp:FindFirstChildOfClass("Backpack")
-    if bp then
-        local item = bp:FindFirstChild(name)
-        if item then return item end
-    end
-    return nil
+local function scGetBackpack()
+return M.lp:FindFirstChildOfClass("Backpack")
 end
-
-local function isBroken(name)
-    local item = getItem(name)
-    if not item then return false end
-    local success, brokenAttr = pcall(function() return item:GetAttribute("Broken") end)
-    return success and brokenAttr == true
+local function scGetItem(name)
+local char = M.lp.Character
+if char then
+local item = char:FindFirstChild(name)
+if item then return item end
 end
-
-local function hasUsableTool(name)
-    local item = getItem(name)
-    if not item or isBroken(name) then return false end
-    return true
+local bp = scGetBackpack()
+if bp then
+local item = bp:FindFirstChild(name)
+if item then return item end
 end
-
-local function isEquipped(name)
-    local char = M.lp.Character
-    if not char then return false end
-    local ex = char:FindFirstChild(name)
-    if not ex then return false end
-    return ex:IsA("RayValue") or ex:IsA("Tool")
+return nil
 end
-
-local function tryEquip(name)
-    if isEquipped(name) then return end
-    local item = getItem(name)
-    if not item then return end
-    local EquipEvent = M.ReplicatedStorage:FindFirstChild("Events") and M.ReplicatedStorage.Events:FindFirstChild("Items") and M.ReplicatedStorage.Events.Items:FindFirstChild("Equip")
-    if EquipEvent then
-        local stamp = BASE_TIME + math.random(0, 999) + math.random()
-        pcall(function() EquipEvent:FireServer(item, stamp) end)
-    end
+local function scIsBroken(name)
+local item = scGetItem(name)
+if not item then return false end
+local success, brokenAttr = pcall(function()
+return item:GetAttribute("Broken")
+end)
+if not success then return false end
+return brokenAttr == true
 end
-
-local function startAutoScourge()
-    if AutoScourgeS.active then return end
-    AutoScourgeS.active = true
-
-    boxVisual = Instance.new("Part")
-    boxVisual.Name = "KillBoxVisual"
-    boxVisual.Anchored = true
-    boxVisual.CanCollide = false
-    boxVisual.CanQuery = false
-    boxVisual.CanTouch = false
-    boxVisual.Transparency = 0.8
-    boxVisual.Color = Color3.fromRGB(255, 50, 50)
-    boxVisual.Material = Enum.Material.ForceField
-    boxVisual.Size = BOX_SIZE
-    boxVisual.CFrame = BOX_CFRAME
-    boxVisual.Parent = workspace
-
-    local SwingEvent = M.ReplicatedStorage:FindFirstChild("MeleeStorage") and M.ReplicatedStorage.MeleeStorage:FindFirstChild("Events") and M.ReplicatedStorage.MeleeStorage.Events:FindFirstChild("Swing")
-    local HitEvent = M.ReplicatedStorage:FindFirstChild("MeleeStorage") and M.ReplicatedStorage.MeleeStorage:FindFirstChild("Events") and M.ReplicatedStorage.MeleeStorage.Events:FindFirstChild("Hit")
-    local DialogueEvent = M.ReplicatedStorage:FindFirstChild("Events") and M.ReplicatedStorage.Events:FindFirstChild("Dialogue") and M.ReplicatedStorage.Events.Dialogue:FindFirstChild("Event")
-    local Arena = workspace:FindFirstChild("Arena")
-
-    AutoScourgeS.conn = RunService.Stepped:Connect(function()
-        if not AutoScourgeS.active then return end
-        local char = M.lp.Character
-        if not char then return end
-        local hum = char:FindFirstChildOfClass("Humanoid")
-        local root = char:FindFirstChild("HumanoidRootPart")
-        if not root then return end
-
-        if not isInsideBox(root.Position) then
-            stopAutoScourge()
-            return
-        end
-
-        if hum then
-            hum.AutoRotate = false
-            hum.PlatformStand = true
-        end
-
-        for _, v in ipairs(char:GetDescendants()) do
-            if v:IsA("BasePart") and v.CanCollide then
-                AutoScourgeS.touched[v] = true
-                v.CanCollide = false
-            end
-        end
-
-        -- FIJADO DIRECTO SIN ATTACHMENTS (EVITA JALEOS Y CAÍDAS)
-        root.CFrame = CFrame.new(HOLD_POS) * FLIP_CFRAME
-        root.AssemblyLinearVelocity = Vector3.zero
-        root.AssemblyAngularVelocity = Vector3.zero
-
-        local cam = workspace.CurrentCamera
-        if cam then
-            cam.CameraType = Enum.CameraType.Scriptable
-            pcall(function()
-                local lookTarget = root.Position + CAM_LOOK_OFFSET
-                cam.CFrame = CFrame.lookAt(CAM_POS, lookTarget)
-            end)
-        end
-
-        local hasScrapper = false
-        if Arena then
-            for _, obj in ipairs(Arena:GetChildren()) do
-                if obj:IsA("Model") and obj ~= char then
-                    local hrp = obj:FindFirstChild("HumanoidRootPart")
-                    local hum2 = obj:FindFirstChildOfClass("Humanoid")
-                    local head = obj:FindFirstChild("Head")
-                    if hrp and hum2 and head and hum2.Health > 0 and isInsideBox(hrp.Position) then
-                        if obj.Name == SCRAPPER_NAME then
-                            hasScrapper = true
-                        end
-                        if HitEvent then
-                            pcall(function() HitEvent:FireServer(head, head.Position) end)
-                        end
-                    end
-                end
-            end
-        end
-
-        local function pickWeapon(order)
-            for _, name in ipairs(order) do
-                if hasUsableTool(name) then return name end
-            end
-            return "Fists"
-        end
-
-        local order = hasScrapper and {"Tactical Knife", "Katana", "Sledgehammer"} or {"Sledgehammer", "Tactical Knife", "Katana"}
-        local weapon = pickWeapon(order)
-        if weapon then tryEquip(weapon) end
-
-        if SwingEvent then pcall(function() SwingEvent:InvokeServer() end) end
-        if DialogueEvent then pcall(function() DialogueEvent:FireServer("1: Yes.") end) end
-    end)
-    notifSet("autoscourge", "AutoScourge ON", true)
+local function scHasUsableTool(name)
+local item = scGetItem(name)
+if not item then return false end
+if scIsBroken(name) then return false end
+return true
 end
-
-local function stopAutoScourge()
-    if not AutoScourgeS.active then return end
-    AutoScourgeS.active = false
-    if AutoScourgeS.conn then
-        AutoScourgeS.conn:Disconnect()
-        AutoScourgeS.conn = nil
-    end
-
-    local char = M.lp.Character
-    if char then
-        local hum = char:FindFirstChildOfClass("Humanoid")
-        local root = char:FindFirstChild("HumanoidRootPart")
-        if hum then
-            hum.AutoRotate = true
-            hum.PlatformStand = false
-        end
-        if root then
-            local wasInside = isInsideBox(root.Position)
-            if wasInside then
-                root.CFrame = CFrame.new(EXIT_POS)
-                root.AssemblyLinearVelocity = Vector3.zero
-                root.AssemblyAngularVelocity = Vector3.zero
-            end
-        end
-        for p in pairs(AutoScourgeS.touched) do
-            if p and p.Parent then
-                pcall(function() p.CanCollide = true end)
-            end
-        end
-        AutoScourgeS.touched = {}
-    end
-
-    local cam = workspace.CurrentCamera
-    if cam and cam.CameraType == Enum.CameraType.Scriptable then
-        cam.CameraType = Enum.CameraType.Custom
-        if char then
-            local hum = char:FindFirstChildOfClass("Humanoid")
-            if hum then cam.CameraSubject = hum end
-        end
-    end
-
-    if boxVisual and boxVisual.Parent then
-        boxVisual:Destroy()
-        boxVisual = nil
-    end
-    notifSet("autoscourge", "AutoScourge OFF", false)
+local function scIsEquipped(name)
+local char = M.lp.Character
+if not char then return false end
+local ex = char:FindFirstChild(name)
+if not ex then return false end
+return ex:IsA("RayValue") or ex:IsA("Tool")
+end
+local function scTryEquip(name)
+if scIsEquipped(name) then return end
+local item = scGetItem(name)
+if not item then return end
+local ev = M.ReplicatedStorage:FindFirstChild("Events")
+ev = ev and ev:FindFirstChild("Items")
+ev = ev and ev:FindFirstChild("Equip")
+if not ev then return end
+local stamp = SC_BASE_TIME + math.random(0, 999) + math.random()
+pcall(function() ev:FireServer(item, stamp) end)
+end
+local function scRestoreCollisions()
+for p in pairs(ScourgeS.touched) do
+if p and p.Parent then
+pcall(function() p.CanCollide = true end)
+end
+end
+ScourgeS.touched = {}
+end
+local function scRemoveForces()
+if ScourgeS.BG then pcall(function() ScourgeS.BG:Destroy() end) end
+ScourgeS.BG = nil
+if ScourgeS.BV then pcall(function() ScourgeS.BV:Destroy() end) end
+ScourgeS.BV = nil
+end
+local function scRestoreHum()
+local char = M.lp.Character
+if not char then return end
+local hum = char:FindFirstChildOfClass("Humanoid")
+if hum then
+pcall(function()
+hum.AutoRotate = true
+hum.PlatformStand = false
+end)
+if ScourgeS.savedHum then
+pcall(function()
+hum.WalkSpeed = ScourgeS.savedHum.WalkSpeed
+hum.JumpPower = ScourgeS.savedHum.JumpPower
+hum.JumpHeight = ScourgeS.savedHum.JumpHeight
+hum.UseJumpPower = ScourgeS.savedHum.UseJumpPower
+end)
+end
+end
+ScourgeS.savedHum = nil
+end
+local function scRestoreCamera()
+if S.fcRunning then return end
+local cam = workspace.CurrentCamera
+if not cam then return end
+if cam.CameraType == Enum.CameraType.Scriptable then
+cam.CameraType = Enum.CameraType.Custom
+local char = M.lp.Character
+if char then
+local hum = char:FindFirstChildOfClass("Humanoid")
+if hum then cam.CameraSubject = hum end
+end
+end
+end
+local function scDestroyBox()
+if ScourgeS.box and ScourgeS.box.Parent then
+pcall(function() ScourgeS.box:Destroy() end)
+end
+ScourgeS.box = nil
+end
+local function stopScourge()
+if not ScourgeS.active then return end
+ScourgeS.active = false
+S.scourgeActive = false
+if ScourgeS.conn then ScourgeS.conn:Disconnect(); ScourgeS.conn = nil end
+scRemoveForces()
+scRestoreCollisions()
+scRestoreHum()
+local char = M.lp.Character
+if char then
+local root = char:FindFirstChild("HumanoidRootPart")
+if root then
+if scIsInside(root.Position) then
+pcall(function()
+root.CFrame = CFrame.new(SC_EXIT_POS)
+root.AssemblyLinearVelocity = Vector3.zero
+root.AssemblyAngularVelocity = Vector3.zero
+end)
+end
+end
+end
+scRestoreCamera()
+scDestroyBox()
+notifSet("scourge", "Scourge OFF", false)
+end
+local function startScourge()
+if ScourgeS.active then return true end
+local char = M.lp.Character
+if not char then notifSet("scourge", "Scourge FAILED (no char)", false); return false end
+local hum = char:FindFirstChildOfClass("Humanoid")
+local root = char:FindFirstChild("HumanoidRootPart")
+if not hum or not root then notifSet("scourge", "Scourge FAILED (no root)", false); return false end
+if S.fcRunning then stopFreecam() end
+ScourgeS.active = true
+S.scourgeActive = true
+ScourgeS.savedHum = {WalkSpeed=hum.WalkSpeed, JumpPower=hum.JumpPower, JumpHeight=hum.JumpHeight, UseJumpPower=hum.UseJumpPower}
+scDestroyBox()
+local boxVisual = Instance.new("Part")
+boxVisual.Name = "KillBoxVisual"
+boxVisual.Anchored = true
+boxVisual.CanCollide = false
+boxVisual.CanQuery = false
+boxVisual.CanTouch = false
+boxVisual.Transparency = 0.8
+boxVisual.Color = Color3.fromRGB(255, 50, 50)
+boxVisual.Material = Enum.Material.ForceField
+boxVisual.Size = SC_BOX_SIZE
+boxVisual.CFrame = SC_BOX_CFRAME
+boxVisual.Parent = workspace
+ScourgeS.box = boxVisual
+if not scIsInside(root.Position) then
+pcall(function()
+root.CFrame = CFrame.new(SC_HOLD_POS) * SC_FLIP
+root.AssemblyLinearVelocity = Vector3.zero
+root.AssemblyAngularVelocity = Vector3.zero
+end)
+end
+local SwingEvent = M.ReplicatedStorage:FindFirstChild("MeleeStorage")
+SwingEvent = SwingEvent and SwingEvent:FindFirstChild("Events")
+SwingEvent = SwingEvent and SwingEvent:FindFirstChild("Swing")
+local HitEvent = M.ReplicatedStorage:FindFirstChild("MeleeStorage")
+HitEvent = HitEvent and HitEvent:FindFirstChild("Events")
+HitEvent = HitEvent and HitEvent:FindFirstChild("Hit")
+local DialogueEvent = M.ReplicatedStorage:FindFirstChild("Events")
+DialogueEvent = DialogueEvent and DialogueEvent:FindFirstChild("Dialogue")
+DialogueEvent = DialogueEvent and DialogueEvent:FindFirstChild("Event")
+ScourgeS.conn = M.RunService.Stepped:Connect(function()
+if not ScourgeS.active then return end
+local c = M.lp.Character
+if not c or not c.Parent then return end
+local h = c:FindFirstChildOfClass("Humanoid")
+local r = c:FindFirstChild("HumanoidRootPart")
+if not h or not r then return end
+if not scIsInside(r.Position) then
+scRemoveForces()
+scRestoreCollisions()
+pcall(function()
+h.AutoRotate = true
+h.PlatformStand = false
+end)
+scRestoreCamera()
+pcall(function()
+r.CFrame = CFrame.new(SC_HOLD_POS) * SC_FLIP
+r.AssemblyLinearVelocity = Vector3.zero
+r.AssemblyAngularVelocity = Vector3.zero
+end)
+return
+end
+pcall(function()
+h.AutoRotate = false
+h.PlatformStand = true
+end)
+for _, v in ipairs(c:GetDescendants()) do
+if v:IsA("BasePart") and v.CanCollide then
+ScourgeS.touched[v] = true
+v.CanCollide = false
+end
+end
+if not ScourgeS.BV or ScourgeS.BV.Parent ~= r then
+scRemoveForces()
+local bv = Instance.new("BodyVelocity")
+bv.Name = "ScourgeHoldVel"
+bv.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
+bv.Velocity = Vector3.zero
+bv.Parent = r
+ScourgeS.BV = bv
+local bg = Instance.new("BodyGyro")
+bg.Name = "ScourgeHoldGyro"
+bg.P = 100000
+bg.D = 500
+bg.MaxTorque = Vector3.new(math.huge, math.huge, math.huge)
+bg.CFrame = CFrame.new(SC_HOLD_POS) * SC_FLIP
+bg.Parent = r
+ScourgeS.BG = bg
+end
+if ScourgeS.BV then ScourgeS.BV.Velocity = Vector3.zero end
+if ScourgeS.BG then ScourgeS.BG.CFrame = CFrame.new(SC_HOLD_POS) * SC_FLIP end
+pcall(function()
+r.CFrame = CFrame.new(SC_HOLD_POS) * SC_FLIP
+r.AssemblyLinearVelocity = Vector3.zero
+r.AssemblyAngularVelocity = Vector3.zero
+end)
+if not S.fcRunning then
+local cam = workspace.CurrentCamera
+if cam then
+cam.CameraType = Enum.CameraType.Scriptable
+pcall(function()
+local lookTarget = r.Position + SC_CAM_LOOK_OFFSET
+cam.CFrame = CFrame.lookAt(SC_CAM_POS, lookTarget)
+end)
+end
+end
+local Arena = workspace:FindFirstChild("Arena")
+local hasScrapper = false
+if Arena then
+for _, obj in ipairs(Arena:GetChildren()) do
+if obj:IsA("Model") and obj ~= c then
+local hrp = obj:FindFirstChild("HumanoidRootPart")
+local hum2 = obj:FindFirstChildOfClass("Humanoid")
+local head = obj:FindFirstChild("Head")
+if hrp and hum2 and head and hum2.Health > 0 and scIsInside(hrp.Position) then
+if obj.Name == SC_SCRAPPER_NAME then
+hasScrapper = true
+end
+if HitEvent then
+pcall(function() HitEvent:FireServer(head, head.Position) end)
+end
+end
+end
+end
+end
+local order
+if hasScrapper then
+order = { "Tactical Knife", "Katana", "Sledgehammer" }
+else
+order = { "Sledgehammer", "Tactical Knife", "Katana" }
+end
+local weapon = "Fists"
+for _, name in ipairs(order) do
+if scHasUsableTool(name) then weapon = name break end
+end
+scTryEquip(weapon)
+if SwingEvent then pcall(function() SwingEvent:InvokeServer() end) end
+if DialogueEvent then pcall(function() DialogueEvent:FireServer("1: Yes.") end) end
+end)
+notifSet("scourge", "Scourge ON", true)
+return true
+end
+local function toggleScourge()
+if ScourgeS.active then stopScourge() else startScourge() end
+end
+local function setToggleScourgeKey(keyName)
+if T.ScourgeConn then T.ScourgeConn:Disconnect(); T.ScourgeConn = nil end
+if not keyName or keyName == "" then T.ScourgeKey = nil; return end
+local specialKeys = {[";"]="Semicolon",["."]="Period",[","]="Comma",["/"]="Slash",["\\"]="BackSlash"}
+local keyCode
+if specialKeys[keyName] then keyCode = Enum.KeyCode[specialKeys[keyName]]
+elseif #keyName == 1 then keyCode = Enum.KeyCode[keyName:upper()]
+else local ok, kc = pcall(function() return Enum.KeyCode[keyName] end); if ok and kc then keyCode = kc end end
+if not keyCode then return end
+T.ScourgeKey = #keyName == 1 and keyName:lower() or keyName
+T.ScourgeConn = M.UserInputService.InputBegan:Connect(function(input, gp)
+if gp then return end
+if input.KeyCode == keyCode then toggleScourge() end
+end)
+notifTemp("scourge_bind", "Scourge bind: " .. T.ScourgeKey:upper(), 1.5)
 end
 -- ============================================================================
-
 local function makeLine(parent, pos, size)
 local f = Instance.new("Frame")
 f.BackgroundColor3 = C.BORDER
@@ -4036,7 +4179,7 @@ local COMMAND_INFO = {
 {"togglefc [key]", "Bind Freecam key"},
 {"view / spectate n", "Spectate player"},
 {"unview", "Stop spectating"},
-{"freecam / fc", "Toggle freecam"},
+{"freecam / fc", "Toggle freecam (RMB drag to look)"},
 {"unfreecam", "Exit freecam"},
 {"fcspeed n", "Set freecam speed"},
 {"fixcam", "Reset camera"},
@@ -4062,9 +4205,9 @@ local COMMAND_INFO = {
 {"togglenull [key]", "Bind Null toggle key"},
 {"untogglenull", "Unbind Null toggle key"},
 {"nullspeed n", "Set Null smoothness (1-2000 | default 600 | max 650 studs/s)"},
-{"autoscourge / unautoscourge", "Toggle AutoScourge"},
-{"toggleautoscourge [key]", "Bind AutoScourge toggle key"},
-{"untoggleautoscourge", "Unbind AutoScourge toggle key"},
+{"scourge / unscourge", "Toggle Scourge (kill box)"},
+{"togglescourge [key]", "Bind Scourge toggle key"},
+{"untogglescourge", "Unbind Scourge toggle key"},
 }
 local ABUSE_COMMANDS = {
 {"soakill [player]", "Kill player"},
@@ -4180,7 +4323,7 @@ if AuraS.active then stopAura() end
 if FlyS.flying then stopFly() end
 if SafeFlyS.active then stopSafeFly() end
 if StaminaS.active then stopStaminaDisable() end
-if AutoScourgeS.active then stopAutoScourge() end
+if ScourgeS.active then stopScourge() end
 end
 if on then
 pcall(function() if G.gui and G.gui.Parent then M.TweenService:Create(G.gui, TweenInfo.new(0.8), {BackgroundColor3 = C.ABUSE_BG}):Play() end end)
@@ -4243,10 +4386,10 @@ local cmdHints = {
 {p="^togglestamina%s+(%S+)",h=function(m) return "Bind Stamina toggle: "..m:upper() end},
 {p="^togglestamina%s*$",h=function() return "togglestamina [key]  (bind key)" end},
 {p="^untogglestamina%s*$",h=function() return "Unbind Stamina toggle" end},
-{p="^toggleautoscourge%s+(%S+)",h=function(m) return "Bind AutoScourge toggle: "..m:upper() end},
-{p="^untoggleautoscourge%s*$",h=function() return "Unbind AutoScourge toggle" end},
-{p="^autoscourge%s*$",h=function() return AutoScourgeS.active and "AutoScourge already ON" or "Start AutoScourge" end},
-{p="^unautoscourge%s*$",h=function() return AutoScourgeS.active and "Stop AutoScourge" or "AutoScourge already OFF" end},
+{p="^togglescourge%s+(%S+)",h=function(m) return "Bind Scourge toggle: "..m:upper() end},
+{p="^untogglescourge%s*$",h=function() return "Unbind Scourge toggle" end},
+{p="^scourge%s*$",h=function() return ScourgeS.active and "Scourge already ON" or "Start Scourge (kill box)" end},
+{p="^unscourge%s*$",h=function() return ScourgeS.active and "Stop Scourge + exit box" or "Scourge already OFF" end},
 {p="^stamina%s*$",h=function() return StaminaS.active and "Restore normal stamina" or "Already normal" end},
 {p="^nostamina%s*$",h=function() return StaminaS.active and "Already OFF" or "Disable stamina drain" end},
 {p="^unstamina%s*$",h=function() return "Restore normal stamina" end},
@@ -4368,13 +4511,13 @@ if arg1 then setToggleAuraKey(arg1) else setToggleAuraKey(nil) end
 elseif cmd == "untoggleaura" then setToggleAuraKey(nil)
 elseif cmd == "togglesafefly" then if arg1 then setToggleSafeFlyKey(arg1) else setToggleSafeFlyKey(nil) end
 elseif cmd == "untogglesafefly" then setToggleSafeFlyKey(nil)
-elseif cmd == "toggleautoscourge" then
-if arg1 then setToggleAutoScourgeKey(arg1) else setToggleAutoScourgeKey(nil) end
-elseif cmd == "untoggleautoscourge" then setToggleAutoScourgeKey(nil)
-elseif cmd == "autoscourge" then
-startAutoScourge()
-elseif cmd == "unautoscourge" or cmd == "noautoscourge" then
-stopAutoScourge()
+elseif cmd == "scourge" or cmd == "autoscourge" then
+startScourge()
+elseif cmd == "unscourge" or cmd == "noscourge" or cmd == "unautoscourge" or cmd == "noautoscourge" then
+stopScourge()
+elseif cmd == "togglescourge" then
+if arg1 then setToggleScourgeKey(arg1) else toggleScourge() end
+elseif cmd == "untogglescourge" then setToggleScourgeKey(nil)
 elseif cmd == "stamina" then
 if StaminaS.active then stopStaminaDisable() end
 elseif cmd == "nostamina" then
@@ -4675,7 +4818,7 @@ if FlyS.flying then stopFly() end
 if SafeFlyS.active then stopSafeFly() end
 if AuraS.active then stopAura() end
 if S.walkflingActive then stopWalkfling() end
-if AutoScourgeS.active then stopAutoScourge() end
+if ScourgeS.active then stopScourge() end
 end
 local function setupDeathListener()
 local char = M.lp.Character
