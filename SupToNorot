@@ -4179,8 +4179,8 @@ local COMMAND_INFO = {
 {"untogglenull", "Unbind Null toggle key"},
 {"nullspeed n", "Set Null smoothness (1-2000 | default 600 | max 650 studs/s)"},
 {"autoscourge / unautoscourge", "Toggle AutoScourge"},
-{"toggleautoscourge [key]", "Bind AutoScourge toggle key"},
-{"untoggleautoscourge", "Unbind AutoScourge toggle key"},
+{"togglescourge [key]", "Bind AutoScourge toggle key"},
+{"untogglescourge", "Unbind AutoScourge toggle key"},
 }
 local ABUSE_COMMANDS = {
 {"soakill [player]", "Kill player"},
@@ -4359,8 +4359,8 @@ local cmdHints = {
 {p="^togglestamina%s+(%S+)",h=function(m) return "Bind Stamina toggle: "..m:upper() end},
 {p="^togglestamina%s*$",h=function() return "togglestamina [key]  (bind key)" end},
 {p="^untogglestamina%s*$",h=function() return "Unbind Stamina toggle" end},
-{p="^toggleautoscourge%s+(%S+)",h=function(m) return "Bind AutoScourge toggle: "..m:upper() end},
-{p="^untoggleautoscourge%s*$",h=function() return "Unbind AutoScourge toggle" end},
+{p="^togglescourge%s+(%S+)",h=function(m) return "Bind AutoScourge toggle: "..m:upper() end},
+{p="^untogglescourge%s*$",h=function() return "Unbind AutoScourge toggle" end},
 {p="^autoscourge%s*$",h=function() return AutoScourgeS.active and "AutoScourge already ON" or "Start AutoScourge" end},
 {p="^unautoscourge%s*$",h=function() return AutoScourgeS.active and "Stop AutoScourge" or "AutoScourge already OFF" end},
 {p="^stamina%s*$",h=function() return StaminaS.active and "Restore normal stamina" or "Already normal" end},
