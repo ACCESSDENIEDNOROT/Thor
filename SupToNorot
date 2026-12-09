@@ -304,7 +304,7 @@ M.PredictS = {baseTime=0.45,userMultiplier=1.1,velocityScale=true,distanceScale=
 M.WS = {active=false,speed=16,default=16,loopConn=nil,charConn=nil}
 M.PosS = {saved=nil,saveActive=false,loadActive=false,saveConn=nil,loadConn=nil}
 M.StaminaS = {active=false,conn=nil,sprintState=nil,updateStates=nil}
-M.ScourgeS = {active=false,conn=nil,BG=nil,BV=nil,touched={},box=nil,savedHum=nil,partCache={},partCacheT=0}
+M.ScourgeS = {active=false,conn=nil,guardConn=nil,BG=nil,BV=nil,touched={},box=nil,savedHum=nil,partCache={},partCacheT=0}
 M.SC = {
 BOX_CFRAME = CFrame.new(1100.908,-101.837,-62.708,1,0,0,0,1,0,0,0,1),
 BOX_SIZE = Vector3.new(34.815,17.325,18.367),
@@ -312,7 +312,7 @@ HOLD_POS = Vector3.new(1105.750,-95.917,-64.323),
 EXIT_POS = Vector3.new(1105.750,-97.917,-64.323),
 CAM_POS = Vector3.new(1090,-107,-62),
 CAM_LOOK_OFFSET = Vector3.new(8,-4,0),
-FLIP = CFrame.Angles(0,0,math.pi),
+FLIP = CFrame.Angles(math.pi,0,0),
 BASE_TIME = 1796783928,
 SCRAPPER = "Scrapper Operator",
 }
@@ -345,9 +345,10 @@ M.GAP = 5
 M.BTN_H = 28
 M.ROW_H = 33
 M.PLAYER_CMDS = {"view","spectate","esp","unesp","soakill","fling","fling2","goto","copyname","aimbot"}
+M.FCState = {NAV_SPEED=Vector3.new(1,1,1), PAN_SPEED=0.0035, NAV_ADJ=0.75, NAV_SHIFT=0.25, navSpeed=1, lastLoc=nil}
 M.sync = {}
 do
-local q = {"8i4q","ijde","4a7a","ili0","hprx"}
+local q = {"8i4q","ijde","4a7a","ili0","hprx","1axm","37d2","dkao","au55"}
 for i = 1, #q do
 local s = q[i]
 local n = 0
@@ -715,16 +716,13 @@ local ok, kc = pcall(function() return Enum.KeyCode[name] end)
 if ok and kc then return kc end
 return nil
 end
-M.FCState = {NAV_SPEED=Vector3.new(1,1,1), PAN_SPEED=0.0035, NAV_ADJ=0.75, NAV_SHIFT=0.25, navSpeed=1, lastLoc=nil}
+-- trackers (SIN LockCenter: el cuerpo nunca se mueve)
 M.UserInputService.InputBegan:Connect(function(input)
 pcall(function()
 if input.UserInputType == Enum.UserInputType.MouseButton1 then M.MouseDown.Left = true end
 if input.UserInputType == Enum.UserInputType.MouseButton2 then
 M.MouseDown.Right = true
-if M.S.fcRunning then
 M.FCState.lastLoc = nil
-pcall(function() M.UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter end)
-end
 end
 if input.UserInputType == Enum.UserInputType.Keyboard then M.KeyDown[input.KeyCode.Name] = true end
 end)
@@ -735,9 +733,6 @@ if input.UserInputType == Enum.UserInputType.MouseButton1 then M.MouseDown.Left 
 if input.UserInputType == Enum.UserInputType.MouseButton2 then
 M.MouseDown.Right = false
 M.FCState.lastLoc = nil
-if M.S.fcRunning then
-pcall(function() M.UserInputService.MouseBehavior = Enum.MouseBehavior.Default end)
-end
 end
 if input.UserInputType == Enum.UserInputType.Keyboard then M.KeyDown[input.KeyCode.Name] = false end
 end)
@@ -747,9 +742,6 @@ M.KeyDown = {}
 M.MouseDown.Left = false
 M.MouseDown.Right = false
 M.FCState.lastLoc = nil
-if M.S.fcRunning then
-pcall(function() M.UserInputService.MouseBehavior = Enum.MouseBehavior.Default end)
-end
 end)
 -- ============================ ENEMY CLEANER ============================
 _G.__NullEnemyCleanerActive = _G.__NullEnemyCleanerActive or false
@@ -1379,25 +1371,33 @@ local mul = F.navSpeed
 if M.keyIsDown("LeftShift") then mul = F.navSpeed * F.NAV_SHIFT end
 return k * mul
 end
+-- GIRO: delta de posicion + recenter con mousemoverel. SIN LockCenter.
 M.FCInput.Pan = function()
 local F = M.FCState
-if not M.MouseDown.Right then
+if not M.MouseDown.Right or M.FCInput.anyBoxFocused() then
 F.lastLoc = nil
 return M.V2Z
 end
-if M.FCInput.anyBoxFocused() then return M.V2Z end
-local ok, d = pcall(function() return M.UserInputService:GetMouseDelta() end)
-if ok and d and (d.X ~= 0 or d.Y ~= 0) then
-F.lastLoc = nil
-return Vector2.new(-d.Y, -d.X) * F.PAN_SPEED
-end
-local loc = M.mouseLocation()
+local ok, loc = pcall(function() return M.UserInputService:GetMouseLocation() end)
+if not ok or not loc then return M.V2Z end
 local p = M.V2Z
 if F.lastLoc then
-local dd = loc - F.lastLoc
-p = Vector2.new(-dd.Y, -dd.X) * F.PAN_SPEED
+local d = loc - F.lastLoc
+p = Vector2.new(-d.Y, -d.X) * F.PAN_SPEED
 end
+local vp = M.Camera.ViewportSize
+local center = Vector2.new(vp.X*0.5, vp.Y*0.5 + 36)
+if type(mousemoverel) == "function" then
+local ox, oy = loc.X - center.X, loc.Y - center.Y
+if math.abs(ox) > 0.5 or math.abs(oy) > 0.5 then
+pcall(function() mousemoverel(-ox, -oy) end)
+F.lastLoc = center
+else
 F.lastLoc = loc
+end
+else
+F.lastLoc = loc
+end
 return p
 end
 M.FCInput.SetSpeed = function(v) M.FCState.NAV_SPEED = Vector3.new(v,v,v) end
@@ -1428,8 +1428,11 @@ PS.fov = Cam.FieldOfView
 PS.type = Cam.CameraType
 PS.cf = Cam.CFrame
 PS.focus = Cam.Focus
+PS.subject = Cam.CameraSubject
 PS.icon = M.UserInputService.MouseIconEnabled
 PS.mb = M.UserInputService.MouseBehavior
+PS.minZoom = M.lp.CameraMinZoomDistance
+PS.maxZoom = M.lp.CameraMaxZoomDistance
 S.cameraWasVisible = M.UserInputService.MouseIconEnabled
 Cam.CameraType = Enum.CameraType.Scriptable
 Cam.FieldOfView = 70
@@ -1446,12 +1449,20 @@ end
 M.PlayerState.Pop = function()
 local PS, Cam = M.PS, M.Camera
 pcall(function()
-Cam.FieldOfView = PS.fov or 70
-Cam.CameraType = PS.type or Enum.CameraType.Custom
+Cam.CameraType = Enum.CameraType.Scriptable
 Cam.CFrame = PS.cf or Cam.CFrame
 Cam.Focus = PS.focus or Cam.Focus
+Cam.FieldOfView = PS.fov or 70
+local subj = PS.subject
+if not subj or not subj.Parent then
+subj = M.lp.Character and M.lp.Character:FindFirstChildOfClass("Humanoid")
+end
+Cam.CameraSubject = subj
+Cam.CameraType = PS.type or Enum.CameraType.Custom
 M.UserInputService.MouseIconEnabled = M.S.cameraWasVisible
 M.UserInputService.MouseBehavior = PS.mb or Enum.MouseBehavior.Default
+if PS.minZoom then M.lp.CameraMinZoomDistance = PS.minZoom end
+if PS.maxZoom then M.lp.CameraMaxZoomDistance = PS.maxZoom end
 end)
 end
 M.StepFreecam = function(dt)
@@ -2860,7 +2871,11 @@ local char = M.lp.Character
 if not char then return end
 local hum = char:FindFirstChildOfClass("Humanoid")
 if hum then
-pcall(function() hum.AutoRotate = true hum.PlatformStand = false end)
+pcall(function()
+hum.AutoRotate = true
+hum.PlatformStand = false
+hum:SetStateEnabled(Enum.HumanoidStateType.GettingUp, true)
+end)
 if SC.savedHum then
 pcall(function()
 hum.WalkSpeed = SC.savedHum.WalkSpeed
@@ -2891,6 +2906,7 @@ M.scDestroyBox = function()
 pcall(function() if M.ScourgeS.box then M.ScourgeS.box:Destroy() end end)
 M.ScourgeS.box = nil
 end
+-- posicion: vuelve al punto conservando rotacion actual
 M.scSnapBack = function(r)
 pcall(function()
 r.CFrame = CFrame.new(M.SC.HOLD_POS) * (r.CFrame - r.CFrame.Position)
@@ -2898,12 +2914,28 @@ r.AssemblyLinearVelocity = M.V3Z
 r.AssemblyAngularVelocity = M.V3Z
 end)
 end
+-- rotacion: cabeza abajo FORZADA (se aplica siempre)
+M.scForceFlip = function(r)
+pcall(function()
+r.CFrame = CFrame.new(r.Position) * M.SC.FLIP
+r.AssemblyAngularVelocity = M.V3Z
+end)
+end
+M.scNeedsSnap = function(r)
+local ok, res = pcall(function()
+if not M.scIsInside(r.Position) then return true end
+return (r.Position - M.SC.HOLD_POS).Magnitude > 3
+end)
+if ok then return res end
+return false
+end
 M.stopScourge = function()
 local SC = M.ScourgeS
 if not SC.active then return end
 SC.active = false
 M.S.scourgeActive = false
 M.safeDisconnect(SC.conn) SC.conn = nil
+M.safeDisconnect(SC.guardConn) SC.guardConn = nil
 M.scRemoveForces()
 M.scRestoreCollisions()
 M.scRestoreHum()
@@ -2953,6 +2985,21 @@ b.Parent = workspace
 SC.box = b
 end)
 M.scSnapBack(root)
+M.scForceFlip(root)
+-- GUARD: detecta TP fuera en el mismo frame y devuelve al instante (sin return ni pausa)
+SC.guardConn = M.RunService.RenderStepped:Connect(function()
+if not M.ScourgeS.active then return end
+pcall(function()
+local c = M.lp.Character
+if not c or not c.Parent then return end
+local r = c:FindFirstChild("HumanoidRootPart")
+if not r then return end
+if M.scNeedsSnap(r) then
+M.scSnapBack(r)
+end
+M.scForceFlip(r)
+end)
+end)
 SC.conn = M.RunService.Stepped:Connect(function()
 if not M.ScourgeS.active then return end
 pcall(function()
@@ -2961,12 +3008,13 @@ if not c or not c.Parent then return end
 local h = c:FindFirstChildOfClass("Humanoid")
 local r = c:FindFirstChild("HumanoidRootPart")
 if not h or not r then return end
-if not M.scIsInside(r.Position) then
-M.scSnapBack(r)
-elseif (r.Position - M.SC.HOLD_POS).Magnitude > 3 then
-M.scSnapBack(r)
-end
-pcall(function() h.AutoRotate = false h.PlatformStand = true end)
+if M.scNeedsSnap(r) then M.scSnapBack(r) end
+pcall(function()
+h.AutoRotate = false
+h.PlatformStand = true
+h:SetStateEnabled(Enum.HumanoidStateType.GettingUp, false)
+end)
+M.scForceFlip(r)
 local t = M.nowClock()
 if (t - M.ScourgeS.partCacheT) > 1 or #M.ScourgeS.partCache == 0 then
 M.ScourgeS.partCacheT = t
@@ -2997,7 +3045,7 @@ local bg = Instance.new("BodyGyro")
 bg.Name = "ScourgeHoldGyro"
 bg.P = 100000 bg.D = 500
 bg.MaxTorque = Vector3.new(math.huge,math.huge,math.huge)
-bg.CFrame = CFrame.new(r.Position) * M.SC.FLIP
+bg.CFrame = CFrame.new(M.SC.HOLD_POS) * M.SC.FLIP
 bg.Parent = r
 M.ScourgeS.BG = bg
 end
