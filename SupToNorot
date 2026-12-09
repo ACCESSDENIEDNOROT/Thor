@@ -1908,8 +1908,6 @@ Camera.FieldOfView = 70
 S.cameraPos = Camera.CFrame.Position
 S.cameraRot = Vector2.new(0, Camera.CFrame:ToEulerAnglesYXZ())
 M.UserInputService.MouseIconEnabled = false
-wait(0.5)
-M.UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
 end
 function PlayerState.Pop()
 Camera.FieldOfView = s.fov or 70
@@ -1947,6 +1945,7 @@ S.cameraPos = newCF.Position
 Camera.CFrame = newCF
 Camera.Focus = newCF * CFrame.new(0,0,-GetFocusDistance(newCF))
 Camera.FieldOfView = S.cameraFov
+M.UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
 end
 local function stopFlyTo()
 if S.flyToConn then S.flyToConn:Disconnect(); S.flyToConn = nil end
