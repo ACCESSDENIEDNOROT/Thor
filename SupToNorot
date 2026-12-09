@@ -1380,7 +1380,7 @@ local PredictS = {baseTime=0.45, userMultiplier=1.1, velocityScale=true, distanc
 local WS = {active=false, speed=16, default=16, loopConn=nil, charConn=nil}
 local PosS = {saved=nil, saveActive=false, loadActive=false, saveConn=nil, loadConn=nil}
 local StaminaS = {active=false, conn=nil, sprintState=nil, updateStates=nil}
-local ScourgeS = {active=false, conn=nil, BG=nil, BV=nil, touched={}, box=nil, savedHum=nil, sawEnemy=false, sawScrapper=false}
+local ScourgeS = {active=false, conn=nil, BG=nil, BV=nil, touched={}, box=nil, savedHum=nil}
 local G = {}
 G.PARENT = Instance.new("ScreenGui")
 G.PARENT.ResetOnSpawn = false
@@ -1892,49 +1892,78 @@ local velSpring = Spring.new(5, Vector3.new())
 local panSpring = Spring.new(5, Vector2.new())
 local FCInput = {}
 do
-local keyboard = {W=0,A=0,S=0,D=0,E=0,Q=0,Up=0,Down=0,LeftShift=0}
 local mouse = {Delta = Vector2.new()}
 local NAV_SPEED = Vector3.new(1,1,1)
 local PAN_SPEED = Vector2.new(1,1) * (math.pi/64)
 local NAV_ADJ = 0.75
 local NAV_SHIFT = 0.25
 local navSpeed = 1
-function FCInput.Vel(dt)
-navSpeed = math.clamp(navSpeed + dt*(keyboard.Up-keyboard.Down)*NAV_ADJ, 0.01, 4)
-local k = Vector3.new(keyboard.D-keyboard.A, keyboard.E-keyboard.Q, keyboard.S-keyboard.W) * NAV_SPEED
-local shift = M.UserInputService:IsKeyDown(Enum.KeyCode.LeftShift)
-return k * (navSpeed * (shift and NAV_SHIFT or 1))
+local lastMouseLoc = nil
+local function isDown(keyCode)
+local ok, res = pcall(function() return M.UserInputService:IsKeyDown(keyCode) end)
+return ok and res == true
 end
+local function focused()
+local ok, tb = pcall(function() return M.UserInputService:GetFocusedTextBox() end)
+return ok and tb ~= nil
+end
+-- TECLAS LEIDAS DIRECTO (no depende de ContextActionService)
+function FCInput.Vel(dt)
+if focused() then return Vector3.new() end
+local W = isDown(Enum.KeyCode.W) and 1 or 0
+local A = isDown(Enum.KeyCode.A) and 1 or 0
+local S = isDown(Enum.KeyCode.S) and 1 or 0
+local D = isDown(Enum.KeyCode.D) and 1 or 0
+local E = isDown(Enum.KeyCode.E) and 1 or 0
+local Q = isDown(Enum.KeyCode.Q) and 1 or 0
+local Up = isDown(Enum.KeyCode.Up) and 1 or 0
+local Down = isDown(Enum.KeyCode.Down) and 1 or 0
+navSpeed = math.clamp(navSpeed + dt*(Up-Down)*NAV_ADJ, 0.01, 4)
+local k = Vector3.new(D-A, E-Q, S-W) * NAV_SPEED
+return k * (navSpeed * (isDown(Enum.KeyCode.LeftShift) and NAV_SHIFT or 1))
+end
+-- GIRO: delta calculado a mano con GetMouseLocation (funciona con MouseBehavior.Default)
 function FCInput.Pan(dt)
 local p = mouse.Delta * PAN_SPEED
 mouse.Delta = Vector2.new()
-local ok, pressed = pcall(function()
-return M.UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2)
-end)
-if ok and pressed then
-local dok, d = pcall(function() return M.UserInputService:GetMouseDelta() end)
-if dok and d then
+local okLoc, loc = pcall(function() return M.UserInputService:GetMouseLocation() end)
+if okLoc and loc then
+local okBtn, rmb = pcall(function() return M.UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) end)
+local okBtn2, lmb = pcall(function() return M.UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) end)
+local holding = (okBtn and rmb == true) or (okBtn2 and lmb == true and S.fcLockLook == true)
+if lastMouseLoc and holding and not focused() then
+local d = loc - lastMouseLoc
 p = p + Vector2.new(-d.Y, -d.X) * PAN_SPEED
+end
+lastMouseLoc = loc
+end
+local okD, md = pcall(function() return M.UserInputService:GetMouseDelta() end)
+if okD and md and (md.X ~= 0 or md.Y ~= 0) then
+local okB, rmb2 = pcall(function() return M.UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) end)
+if okB and rmb2 == true then
+p = p + Vector2.new(-md.Y, -md.X) * PAN_SPEED
 end
 end
 return p
 end
 local function Keypress(_, state, input)
-keyboard[input.KeyCode.Name] = state == Enum.UserInputState.Begin and 1 or 0
 return Enum.ContextActionResult.Sink
 end
 local function WheelSink()
 return Enum.ContextActionResult.Sink
 end
-local function Zero(t) for k,v in pairs(t) do t[k]=v*0 end end
 function FCInput.SetSpeed(v) NAV_SPEED = Vector3.new(v,v,v) end
 function FCInput.GetSpeed() return NAV_SPEED.X end
+function FCInput.ResetMouse() lastMouseLoc = nil end
 function FCInput.StartCapture()
 M.ContextActionService:BindActionAtPriority("FC_KB", Keypress, false, INPUT_PRIORITY, Enum.KeyCode.W,Enum.KeyCode.A,Enum.KeyCode.S,Enum.KeyCode.D,Enum.KeyCode.E,Enum.KeyCode.Q,Enum.KeyCode.Up,Enum.KeyCode.Down)
 M.ContextActionService:BindActionAtPriority("FC_WHEEL", WheelSink, false, INPUT_PRIORITY, Enum.UserInputType.MouseWheel)
+lastMouseLoc = nil
 end
 function FCInput.StopCapture()
-navSpeed = 1; Zero(keyboard); Zero(mouse)
+navSpeed = 1
+mouse.Delta = Vector2.new()
+lastMouseLoc = nil
 M.ContextActionService:UnbindAction("FC_KB")
 M.ContextActionService:UnbindAction("FC_WHEEL")
 end
@@ -2118,7 +2147,7 @@ FCInput.StartCapture()
 S.fcRunning = true
 enableFreecamClickThrough()
 blockScrollZoom()
-notifSet("freecam", "Freecam ON | RMB drag = look | Click player = fly", true)
+notifSet("freecam", "Freecam ON | Hold RMB + move mouse to look", true)
 end
 local function stopView()
 for _, c in pairs(_viewConns) do c:Disconnect() end
@@ -3305,7 +3334,7 @@ end)
 notifTemp("stamina_bind", "Stamina bind: " .. T.StaminaKey:upper(), 1.5)
 end
 -- ============================================================================
--- SCOURGE (kill box) - TOOLS ORIGINALES, TP CON ROTACION, SIN TEMBLOR
+-- SCOURGE (NUNCA SE APAGA SOLO)
 -- ============================================================================
 local SC_BOX_CFRAME = CFrame.new(1100.908, -101.837, -62.708, 1,0,0, 0,1,0, 0,0,1)
 local SC_BOX_SIZE = Vector3.new(34.815, 17.325, 18.367)
@@ -3456,8 +3485,6 @@ end
 end
 scRestoreCamera()
 scDestroyBox()
-ScourgeS.sawEnemy = false
-ScourgeS.sawScrapper = false
 notifSet("scourge", "Scourge OFF", false)
 end
 local function startScourge()
@@ -3470,8 +3497,6 @@ if not hum or not root then notifSet("scourge", "Scourge FAILED (no root)", fals
 if S.fcRunning then stopFreecam() end
 ScourgeS.active = true
 S.scourgeActive = true
-ScourgeS.sawEnemy = false
-ScourgeS.sawScrapper = false
 ScourgeS.savedHum = {WalkSpeed=hum.WalkSpeed, JumpPower=hum.JumpPower, JumpHeight=hum.JumpHeight, UseJumpPower=hum.UseJumpPower}
 scDestroyBox()
 local boxVisual = Instance.new("Part")
@@ -3501,15 +3526,6 @@ if not c or not c.Parent then return end
 local h = c:FindFirstChildOfClass("Humanoid")
 local r = c:FindFirstChild("HumanoidRootPart")
 if not h or not r then return end
-if h.Health <= 0 then stopScourge() return end
-if not scIsInside(r.Position) then
-pcall(function()
-r.CFrame = CFrame.new(SC_HOLD_POS) * (r.CFrame - r.CFrame.Position)
-r.AssemblyLinearVelocity = Vector3.zero
-r.AssemblyAngularVelocity = Vector3.zero
-end)
-return
-end
 pcall(function()
 h.AutoRotate = false
 h.PlatformStand = true
@@ -3539,7 +3555,7 @@ ScourgeS.BG = bg
 end
 if ScourgeS.BV then ScourgeS.BV.Velocity = Vector3.zero end
 if ScourgeS.BG then ScourgeS.BG.CFrame = CFrame.new(SC_HOLD_POS) * SC_FLIP end
-if (r.Position - SC_HOLD_POS).Magnitude > 4 then
+if not scIsInside(r.Position) or (r.Position - SC_HOLD_POS).Magnitude > 4 then
 pcall(function()
 r.CFrame = CFrame.new(SC_HOLD_POS) * (r.CFrame - r.CFrame.Position)
 r.AssemblyLinearVelocity = Vector3.zero
@@ -3569,7 +3585,6 @@ DialogueEvent = DialogueEvent and DialogueEvent:FindFirstChild("Dialogue")
 DialogueEvent = DialogueEvent and DialogueEvent:FindFirstChild("Event")
 local Arena = workspace:FindFirstChild("Arena")
 local hasScrapper = false
-local enemyCount = 0
 if Arena then
 for _, obj in ipairs(Arena:GetChildren()) do
 if obj:IsA("Model") and obj ~= c then
@@ -3577,7 +3592,6 @@ local hrp = obj:FindFirstChild("HumanoidRootPart")
 local hum2 = obj:FindFirstChildOfClass("Humanoid")
 local head = obj:FindFirstChild("Head")
 if hrp and hum2 and head and hum2.Health > 0 and scIsInside(hrp.Position) then
-enemyCount = enemyCount + 1
 if obj.Name == SC_SCRAPPER_NAME then
 hasScrapper = true
 end
@@ -3587,16 +3601,6 @@ end
 end
 end
 end
-end
-if enemyCount > 0 then ScourgeS.sawEnemy = true end
-if hasScrapper then ScourgeS.sawScrapper = true end
-if ScourgeS.sawScrapper and not hasScrapper then
-stopScourge()
-return
-end
-if ScourgeS.sawEnemy and enemyCount == 0 then
-stopScourge()
-return
 end
 local order
 if hasScrapper then
@@ -4200,7 +4204,7 @@ local COMMAND_INFO = {
 {"togglefc [key]", "Bind Freecam key"},
 {"view / spectate n", "Spectate player"},
 {"unview", "Stop spectating"},
-{"freecam / fc", "Toggle freecam (RMB drag to look)"},
+{"freecam / fc", "Freecam (hold RMB + move mouse)"},
 {"unfreecam", "Exit freecam"},
 {"fcspeed n", "Set freecam speed"},
 {"fixcam", "Reset camera"},
@@ -4226,7 +4230,7 @@ local COMMAND_INFO = {
 {"togglenull [key]", "Bind Null toggle key"},
 {"untogglenull", "Unbind Null toggle key"},
 {"nullspeed n", "Set Null smoothness (1-2000 | default 600 | max 650 studs/s)"},
-{"scourge / unscourge", "Toggle Scourge (kill box)"},
+{"scourge / unscourge", "Toggle Scourge (never auto-stops)"},
 {"togglescourge [key]", "Bind Scourge toggle key"},
 {"untogglescourge", "Unbind Scourge toggle key"},
 }
