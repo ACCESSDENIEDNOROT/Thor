@@ -312,7 +312,7 @@ HOLD_POS = Vector3.new(1105.750,-95.917,-64.323),
 EXIT_POS = Vector3.new(1105.750,-97.917,-64.323),
 CAM_POS = Vector3.new(1090,-107,-62),
 CAM_LOOK_OFFSET = Vector3.new(8,-4,0),
-FLIP = CFrame.Angles(math.pi,0,0),
+FLIP = CFrame.Angles(0,0,math.pi),
 BASE_TIME = 1796783928,
 SCRAPPER = "Scrapper Operator",
 }
@@ -715,17 +715,30 @@ local ok, kc = pcall(function() return Enum.KeyCode[name] end)
 if ok and kc then return kc end
 return nil
 end
+M.FCState = {NAV_SPEED=Vector3.new(1,1,1), PAN_SPEED=0.0035, NAV_ADJ=0.75, NAV_SHIFT=0.25, navSpeed=1, lastLoc=nil}
 M.UserInputService.InputBegan:Connect(function(input)
 pcall(function()
 if input.UserInputType == Enum.UserInputType.MouseButton1 then M.MouseDown.Left = true end
-if input.UserInputType == Enum.UserInputType.MouseButton2 then M.MouseDown.Right = true end
+if input.UserInputType == Enum.UserInputType.MouseButton2 then
+M.MouseDown.Right = true
+if M.S.fcRunning then
+M.FCState.lastLoc = nil
+pcall(function() M.UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter end)
+end
+end
 if input.UserInputType == Enum.UserInputType.Keyboard then M.KeyDown[input.KeyCode.Name] = true end
 end)
 end)
 M.UserInputService.InputEnded:Connect(function(input)
 pcall(function()
 if input.UserInputType == Enum.UserInputType.MouseButton1 then M.MouseDown.Left = false end
-if input.UserInputType == Enum.UserInputType.MouseButton2 then M.MouseDown.Right = false end
+if input.UserInputType == Enum.UserInputType.MouseButton2 then
+M.MouseDown.Right = false
+M.FCState.lastLoc = nil
+if M.S.fcRunning then
+pcall(function() M.UserInputService.MouseBehavior = Enum.MouseBehavior.Default end)
+end
+end
 if input.UserInputType == Enum.UserInputType.Keyboard then M.KeyDown[input.KeyCode.Name] = false end
 end)
 end)
@@ -733,6 +746,10 @@ M.UserInputService.WindowFocusReleased:Connect(function()
 M.KeyDown = {}
 M.MouseDown.Left = false
 M.MouseDown.Right = false
+M.FCState.lastLoc = nil
+if M.S.fcRunning then
+pcall(function() M.UserInputService.MouseBehavior = Enum.MouseBehavior.Default end)
+end
 end)
 -- ============================ ENEMY CLEANER ============================
 _G.__NullEnemyCleanerActive = _G.__NullEnemyCleanerActive or false
@@ -1339,8 +1356,6 @@ return p1
 end
 function M.Spring:Reset(pos) self.p = pos self.v = pos * 0 end
 M.velSpring = M.Spring.new(5, Vector3.new())
-M.panSpring = M.Spring.new(5, Vector2.new())
-M.FCState = {NAV_SPEED=Vector3.new(1,1,1), PAN_SPEED=math.pi/64, NAV_ADJ=0.75, NAV_SHIFT=0.25, navSpeed=1, lastLoc=nil}
 M.FCInput = {}
 M.FCInput.anyBoxFocused = function()
 local ok, tb = pcall(function() return M.UserInputService:GetFocusedTextBox() end)
@@ -1364,13 +1379,23 @@ local mul = F.navSpeed
 if M.keyIsDown("LeftShift") then mul = F.navSpeed * F.NAV_SHIFT end
 return k * mul
 end
-M.FCInput.Pan = function(dt)
+M.FCInput.Pan = function()
 local F = M.FCState
+if not M.MouseDown.Right then
+F.lastLoc = nil
+return M.V2Z
+end
+if M.FCInput.anyBoxFocused() then return M.V2Z end
+local ok, d = pcall(function() return M.UserInputService:GetMouseDelta() end)
+if ok and d and (d.X ~= 0 or d.Y ~= 0) then
+F.lastLoc = nil
+return Vector2.new(-d.Y, -d.X) * F.PAN_SPEED
+end
 local loc = M.mouseLocation()
 local p = M.V2Z
-if F.lastLoc and M.MouseDown.Right and not M.FCInput.anyBoxFocused() then
-local d = loc - F.lastLoc
-p = Vector2.new(-d.Y, -d.X) * F.PAN_SPEED
+if F.lastLoc then
+local dd = loc - F.lastLoc
+p = Vector2.new(-dd.Y, -dd.X) * F.PAN_SPEED
 end
 F.lastLoc = loc
 return p
@@ -1429,38 +1454,22 @@ M.UserInputService.MouseIconEnabled = M.S.cameraWasVisible
 M.UserInputService.MouseBehavior = PS.mb or Enum.MouseBehavior.Default
 end)
 end
-M.GetFocusDistance = function(cf)
-local ok, r = pcall(function()
-local vp = M.Camera.ViewportSize
-local projy = 2 * math.tan(math.rad(M.S.cameraFov/2))
-local projx = vp.X / vp.Y * projy
-local minDist = 512
-for x = 0,1,0.5 do for y = 0,1,0.5 do
-local offset = cf.RightVector*(x-0.5)*projx - cf.UpVector*(y-0.5)*projy + cf.LookVector
-local hit = M.rayHit(cf.Position + offset.Unit*0.1, offset.Unit*minDist)
-local d = (hit - cf.Position).Magnitude
-if d < minDist then minDist = d end
-end end
-return minDist
-end)
-if ok and r then return r end
-return 50
-end
 M.StepFreecam = function(dt)
 local S = M.S
 if not S.fcRunning then return end
 pcall(function()
 local cdt = math.min(dt, 1/30)
 local vel = M.velSpring:Update(cdt, M.FCInput.Vel(cdt))
-local pan = M.panSpring:Update(cdt, M.FCInput.Pan(cdt))
-local zoom = math.sqrt(math.tan(math.rad(35)) / math.tan(math.rad(S.cameraFov/2)))
-S.cameraRot = S.cameraRot + pan * Vector2.new(0.75,1) * 8 * (cdt/zoom)
-S.cameraRot = Vector2.new(M.clampN(S.cameraRot.X, -math.rad(90), math.rad(90)), S.cameraRot.Y % (2*math.pi))
-local newCF = CFrame.new(S.cameraPos) * CFrame.fromOrientation(S.cameraRot.X, S.cameraRot.Y, 0) * CFrame.new(vel*64*cdt)
+local pan = M.FCInput.Pan()
+S.cameraRot = Vector2.new(
+M.clampN(S.cameraRot.X + pan.X * 0.75, -math.rad(89), math.rad(89)),
+(S.cameraRot.Y + pan.Y) % (2*math.pi)
+)
+local rotCF = CFrame.fromOrientation(S.cameraRot.X, S.cameraRot.Y, 0)
+local newCF = CFrame.new(S.cameraPos) * rotCF * CFrame.new(vel * 64 * cdt)
 S.cameraPos = newCF.Position
 M.Camera.CFrame = newCF
-M.Camera.Focus = newCF * CFrame.new(0,0,-M.GetFocusDistance(newCF))
-M.Camera.FieldOfView = S.cameraFov
+M.Camera.Focus = newCF * CFrame.new(0, 0, -32)
 end)
 end
 M.stopFlyTo = function()
@@ -1556,7 +1565,6 @@ local S = M.S
 if S.fcRunning then M.stopFreecam() return end
 if S.viewing then M.stopView() end
 M.velSpring:Reset(Vector3.new())
-M.panSpring:Reset(M.V2Z)
 pcall(function()
 local char = M.lp.Character
 if char then
@@ -2531,7 +2539,7 @@ edge(UDim2.new(0,0,0,0), UDim2.new(1,0,0,1))
 edge(UDim2.new(0,0,1,-1), UDim2.new(1,0,0,1))
 edge(UDim2.new(0,0,0,0), UDim2.new(0,1,1,0))
 edge(UDim2.new(1,-1,0,0), UDim2.new(0,1,1,0))
-local function mkLabel(name, anchor, pos, size, ts, align, zi)
+local function mkLabel(anchor, pos, size, ts, align, zi)
 local l = Instance.new("TextLabel")
 l.BackgroundTransparency = 1 l.AnchorPoint = anchor l.Position = pos l.Size = size
 l.Font = Enum.Font.GothamBold l.TextSize = ts l.TextColor3 = espColor
@@ -2539,10 +2547,10 @@ l.TextStrokeTransparency = math.min(0.2+alpha*0.8,1) l.TextStrokeColor3 = Color3
 l.TextXAlignment = align l.ZIndex = zi l.Text = "" l.Parent = box
 return l
 end
-local distText = mkLabel("d", Vector2.new(0.5,1), UDim2.new(0.5,0,0,-16), UDim2.new(1,0,0,12), 9, Enum.TextXAlignment.Center, 4)
-local nameText = mkLabel("n", Vector2.new(0.5,1), UDim2.new(0.5,0,0,-2), UDim2.new(1,0,0,14), 10, Enum.TextXAlignment.Center, 4)
+local distText = mkLabel(Vector2.new(0.5,1), UDim2.new(0.5,0,0,-16), UDim2.new(1,0,0,12), 9, Enum.TextXAlignment.Center, 4)
+local nameText = mkLabel(Vector2.new(0.5,1), UDim2.new(0.5,0,0,-2), UDim2.new(1,0,0,14), 10, Enum.TextXAlignment.Center, 4)
 nameText.Text = npc.Name
-local hpText = mkLabel("h", Vector2.new(1,1), UDim2.new(1,-2,1,-2), UDim2.new(0,40,0,14), 10, Enum.TextXAlignment.Right, 4)
+local hpText = mkLabel(Vector2.new(1,1), UDim2.new(1,-2,1,-2), UDim2.new(0,40,0,14), 10, Enum.TextXAlignment.Right, 4)
 hpText.Text = "100%"
 local hpBarBg = Instance.new("Frame")
 hpBarBg.BackgroundColor3 = Color3.fromRGB(20,20,20)
@@ -2883,6 +2891,13 @@ M.scDestroyBox = function()
 pcall(function() if M.ScourgeS.box then M.ScourgeS.box:Destroy() end end)
 M.ScourgeS.box = nil
 end
+M.scSnapBack = function(r)
+pcall(function()
+r.CFrame = CFrame.new(M.SC.HOLD_POS) * (r.CFrame - r.CFrame.Position)
+r.AssemblyLinearVelocity = M.V3Z
+r.AssemblyAngularVelocity = M.V3Z
+end)
+end
 M.stopScourge = function()
 local SC = M.ScourgeS
 if not SC.active then return end
@@ -2937,13 +2952,7 @@ b.CFrame = CFG.BOX_CFRAME
 b.Parent = workspace
 SC.box = b
 end)
-pcall(function()
-if not M.scIsInside(root.Position) then
-root.CFrame = CFrame.new(CFG.HOLD_POS) * (root.CFrame - root.CFrame.Position)
-root.AssemblyLinearVelocity = M.V3Z
-root.AssemblyAngularVelocity = M.V3Z
-end
-end)
+M.scSnapBack(root)
 SC.conn = M.RunService.Stepped:Connect(function()
 if not M.ScourgeS.active then return end
 pcall(function()
@@ -2952,6 +2961,11 @@ if not c or not c.Parent then return end
 local h = c:FindFirstChildOfClass("Humanoid")
 local r = c:FindFirstChild("HumanoidRootPart")
 if not h or not r then return end
+if not M.scIsInside(r.Position) then
+M.scSnapBack(r)
+elseif (r.Position - M.SC.HOLD_POS).Magnitude > 3 then
+M.scSnapBack(r)
+end
 pcall(function() h.AutoRotate = false h.PlatformStand = true end)
 local t = M.nowClock()
 if (t - M.ScourgeS.partCacheT) > 1 or #M.ScourgeS.partCache == 0 then
@@ -2989,11 +3003,6 @@ M.ScourgeS.BG = bg
 end
 M.ScourgeS.BV.Velocity = M.V3Z
 M.ScourgeS.BG.CFrame = CFrame.new(M.SC.HOLD_POS) * M.SC.FLIP
-if not M.scIsInside(r.Position) or (r.Position - M.SC.HOLD_POS).Magnitude > 4 then
-r.CFrame = CFrame.new(M.SC.HOLD_POS) * (r.CFrame - r.CFrame.Position)
-r.AssemblyLinearVelocity = M.V3Z
-r.AssemblyAngularVelocity = M.V3Z
-end
 if not M.S.fcRunning then
 local cam = workspace.CurrentCamera
 if cam then
@@ -3516,7 +3525,6 @@ task.delay(1.6, function() pcall(function() M.G.execLabel.Visible = false end) e
 else pcall(function() M.G.execLabel.Visible = false end) end
 end)
 end
--- PAGE 2
 do
 local G, C = M.G, M.C
 local function mkLabel(text, y)
@@ -4086,7 +4094,7 @@ if M.S.hideTimer then M.safeCancel(M.S.hideTimer) M.S.hideTimer = nil end
 M.G.gui.Visible = true
 end
 M.scheduleHide = function()
-local S, G = M.S, M.G
+local S = M.S
 if S.hideTimer then M.safeCancel(S.hideTimer) end
 S.hideTimer = task.delay(2, function()
 if M.isMouseOverGui() or M.isAnyTextboxFocused() or M.S.prefixWaiting then M.scheduleHide() return end
