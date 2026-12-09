@@ -1908,6 +1908,7 @@ Camera.FieldOfView = 70
 S.cameraPos = Camera.CFrame.Position
 S.cameraRot = Vector2.new(0, Camera.CFrame:ToEulerAnglesYXZ())
 M.UserInputService.MouseIconEnabled = false
+wait(0.5)
 M.UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
 end
 function PlayerState.Pop()
