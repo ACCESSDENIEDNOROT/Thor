@@ -1,7 +1,7 @@
 local VERSION = "2.4.7"
 local HUB_NAME = "Miguel Hub V" .. VERSION
 if not game:IsLoaded() then game.Loaded:Wait() end
--- ============================================================================
+
 task.spawn(function()
 pcall(function()
 local HttpService = game:GetService("HttpService")
