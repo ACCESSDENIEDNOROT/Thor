@@ -1,7 +1,7 @@
-local VERSION = "2.4.7"
-local HUB_NAME = "Miguel Hub V" .. VERSION
+local VERSION = "2.4.8"
+local HUB_NAME = "Sexo Hub V" .. VERSION
 if not game:IsLoaded() then game.Loaded:Wait() end
-
+-- ============================================================================
 task.spawn(function()
 pcall(function()
 local HttpService = game:GetService("HttpService")
@@ -304,7 +304,7 @@ M.PredictS = {baseTime=0.45,userMultiplier=1.1,velocityScale=true,distanceScale=
 M.WS = {active=false,speed=16,default=16,loopConn=nil,charConn=nil}
 M.PosS = {saved=nil,saveActive=false,loadActive=false,saveConn=nil,loadConn=nil}
 M.StaminaS = {active=false,conn=nil,sprintState=nil,updateStates=nil}
-M.ScourgeS = {active=false,conn=nil,scanConn=nil,BG=nil,BV=nil,touched={},box=nil,savedHum=nil,partCache={},partCacheT=0,hitBlockUntil=0,scrap=nil,wasInside=false}
+M.ScourgeS = {active=false,conn=nil,scanConn=nil,BG=nil,BV=nil,touched={},box=nil,savedHum=nil,partCache={},partCacheT=0,hitBlockUntil=0,scrap=nil,wasInside=false,holdPos=nil}
 M.SC = {
 BOX_CFRAME = CFrame.new(1100.908,-101.837,-62.708,1,0,0,0,1,0,0,0,1),
 BOX_SIZE = Vector3.new(34.815,17.325,18.367),
@@ -317,6 +317,7 @@ BASE_TIME = 1796783928,
 SCRAPPER = "Scrapper Operator",
 BLOCK_ANIM = "127522973624859",
 HIT_PAUSE = 0.6,
+DRIFT = 2.5,
 }
 M.scRemotes = {Swing=nil,Hit=nil,Dialogue=nil,Equip=nil}
 M.G = {}
@@ -744,7 +745,6 @@ M.MouseDown.Left = false
 M.MouseDown.Right = false
 M.FCState.panAccum = M.V2Z
 end)
--- delta del mouse acumulado (sin mousemoverel, sin doble conteo)
 M.UserInputService.InputChanged:Connect(function(input)
 pcall(function()
 if input.UserInputType ~= Enum.UserInputType.MouseMovement then return end
@@ -2841,7 +2841,6 @@ M.ScourgeS.BG = nil
 pcall(function() if M.ScourgeS.BV then M.ScourgeS.BV:Destroy() end end)
 M.ScourgeS.BV = nil
 end
--- RESTAURA TODO A NORMAL (AutoRotate incluido)
 M.scRestoreHum = function()
 local SC = M.ScourgeS
 local char = M.lp.Character
@@ -2893,7 +2892,7 @@ M.scDestroyBox = function()
 pcall(function() if M.ScourgeS.box then M.ScourgeS.box:Destroy() end end)
 M.ScourgeS.box = nil
 end
--- SOLO el Scrapper Operator vivo dentro de la caja
+-- SOLO el Scrapper Operator vivo dentro de la caja (puede no existir)
 M.scGetScrap = function()
 local SC = M.ScourgeS
 local s = SC.scrap
@@ -2917,7 +2916,26 @@ end
 end
 return nil
 end
--- escaneo de anims del scrap (rapidisimo)
+-- TODOS los enemigos validos dentro de la caja (fallback sin scrap)
+M.scGetTargets = function()
+local out = {}
+local c = M.lp.Character
+local Arena = workspace:FindFirstChild("Arena")
+if not Arena then return out end
+pcall(function()
+for _, obj in ipairs(Arena:GetChildren()) do
+if obj:IsA("Model") and obj ~= c then
+local h = obj:FindFirstChildOfClass("Humanoid")
+local rp = obj:FindFirstChild("HumanoidRootPart")
+local hd = obj:FindFirstChild("Head")
+if h and rp and hd and h.Health > 0 and M.scIsInside(rp.Position) then
+out[#out+1] = {model=obj, head=hd}
+end
+end
+end
+end)
+return out
+end
 M.scScanAnim = function()
 local SC = M.ScourgeS
 local s = SC.scrap
@@ -2951,7 +2969,7 @@ if d[i]:IsA("BasePart") then SC.partCache[#SC.partCache+1] = d[i] end
 end
 end
 end
--- PASO PRINCIPAL: si NO esta en la caja NO HACE NADA (ni tp)
+-- PASO PRINCIPAL
 M.scStep = function()
 local SC, CFG = M.ScourgeS, M.SC
 if not SC.active then return end
@@ -2961,10 +2979,11 @@ if not c or not c.Parent then return end
 local h = c:FindFirstChildOfClass("Humanoid")
 local r = c:FindFirstChild("HumanoidRootPart")
 if not h or not r then return end
-local inside = M.scIsInside(r.Position)
-if not inside then
+-- FUERA DE LA CAJA: no hace NADA (ni tp ni fuerzas)
+if not M.scIsInside(r.Position) then
 if SC.wasInside then
 SC.wasInside = false
+SC.holdPos = nil
 M.scRemoveForces()
 M.scRestoreCollisions()
 pcall(function()
@@ -2976,7 +2995,11 @@ M.scRestoreCamera()
 end
 return
 end
+-- DENTRO: congela DONDE ESTAS (no te sube ni te mueve)
+if not SC.wasInside or not SC.holdPos then
 SC.wasInside = true
+SC.holdPos = r.Position
+end
 pcall(function()
 h.AutoRotate = false
 h.PlatformStand = true
@@ -3002,17 +3025,22 @@ local bg = Instance.new("BodyGyro")
 bg.Name = "ScourgeHoldGyro"
 bg.P = 100000 bg.D = 500
 bg.MaxTorque = Vector3.new(math.huge,math.huge,math.huge)
-bg.CFrame = CFrame.new(CFG.HOLD_POS) * CFG.FLIP
+bg.CFrame = CFrame.new(SC.holdPos) * CFG.FLIP
 bg.Parent = r
 SC.BG = bg
 end
 SC.BV.Velocity = M.V3Z
-SC.BG.CFrame = CFrame.new(CFG.HOLD_POS) * CFG.FLIP
-pcall(function()
-r.CFrame = CFrame.new(CFG.HOLD_POS) * CFG.FLIP
+SC.BG.CFrame = CFrame.new(SC.holdPos) * CFG.FLIP
+-- solo corrige posicion si te desvias; si no, SOLO rotacion (sin temblor)
+if (r.Position - SC.holdPos).Magnitude > CFG.DRIFT then
+r.CFrame = CFrame.new(SC.holdPos) * CFG.FLIP
 r.AssemblyLinearVelocity = M.V3Z
 r.AssemblyAngularVelocity = M.V3Z
-end)
+else
+r.CFrame = CFrame.new(r.Position) * CFG.FLIP
+r.AssemblyLinearVelocity = M.V3Z
+r.AssemblyAngularVelocity = M.V3Z
+end
 if not M.S.fcRunning then
 local cam = workspace.CurrentCamera
 if cam then
@@ -3024,19 +3052,26 @@ if not M.scRemotes.Hit or not M.scRemotes.Hit.Parent or not M.scRemotes.Swing or
 local scrap = M.scGetScrap()
 M.scScanAnim()
 local weapon = "Fists"
-local order = {"Tactical Knife","Katana","Sledgehammer"}
-for _, name in ipairs(order) do
+for _, name in ipairs({"Tactical Knife","Katana","Sledgehammer"}) do
 if M.scHasUsableTool(name) then weapon = name break end
 end
 M.scTryEquip(weapon)
--- SWING SIEMPRE mientras este en la caja
+-- SWING SIEMPRE dentro de la caja
 if M.scRemotes.Swing then pcall(function() M.scRemotes.Swing:InvokeServer() end) end
--- HIT solo al scrap y solo si no esta bloqueado por la anim
-if scrap and M.nowClock() >= SC.hitBlockUntil then
-local head = scrap:FindFirstChild("Head")
-if head and M.scRemotes.Hit then
-local hd = head
-pcall(function() M.scRemotes.Hit:FireServer(hd, hd.Position) end)
+-- HIT: con scrap -> solo a el (respetando pausa). SIN scrap -> a los demas.
+if M.scRemotes.Hit then
+local ev = M.scRemotes.Hit
+if scrap then
+if M.nowClock() >= SC.hitBlockUntil then
+local hd = scrap:FindFirstChild("Head")
+if hd then pcall(function() ev:FireServer(hd, hd.Position) end) end
+end
+else
+local targets = M.scGetTargets()
+for i = 1, #targets do
+local hd = targets[i].head
+if hd and hd.Parent then pcall(function() ev:FireServer(hd, hd.Position) end) end
+end
 end
 end
 if M.scRemotes.Dialogue then pcall(function() M.scRemotes.Dialogue:FireServer("1: Yes.") end) end
@@ -3055,6 +3090,7 @@ M.scRestoreHum()
 SC.scrap = nil
 SC.hitBlockUntil = 0
 SC.wasInside = false
+SC.holdPos = nil
 M.scRestoreCamera()
 M.scDestroyBox()
 M.notifSet("scourge","Scourge OFF",false)
@@ -3076,6 +3112,7 @@ SC.partCacheT = 0
 SC.hitBlockUntil = 0
 SC.scrap = nil
 SC.wasInside = false
+SC.holdPos = nil
 pcall(function()
 SC.savedHum = {WalkSpeed=hum.WalkSpeed,JumpPower=hum.JumpPower,JumpHeight=hum.JumpHeight,UseJumpPower=hum.UseJumpPower,AutoRotate=hum.AutoRotate}
 end)
@@ -3093,11 +3130,9 @@ b.Parent = workspace
 SC.box = b
 end)
 M.scCacheParts(char)
--- ARRANQUE INSTANTANEO (no espera al primer Stepped)
 M.scGetScrap()
 M.scStep()
 SC.conn = M.RunService.Stepped:Connect(M.scStep)
--- escaneo de anims extra rapido (2do escaneo por frame)
 SC.scanConn = M.RunService.RenderStepped:Connect(function()
 if not M.ScourgeS.active then return end
 pcall(function()
