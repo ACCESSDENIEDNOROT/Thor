@@ -1,5 +1,5 @@
-local VERSION = "2.4.8"
-local HUB_NAME = "Sexo Hub V" .. VERSION
+local VERSION = "2.4.7"
+local HUB_NAME = "Miguel Hub V" .. VERSION
 if not game:IsLoaded() then game.Loaded:Wait() end
 -- ============================================================================
 task.spawn(function()
@@ -304,7 +304,7 @@ M.PredictS = {baseTime=0.45,userMultiplier=1.1,velocityScale=true,distanceScale=
 M.WS = {active=false,speed=16,default=16,loopConn=nil,charConn=nil}
 M.PosS = {saved=nil,saveActive=false,loadActive=false,saveConn=nil,loadConn=nil}
 M.StaminaS = {active=false,conn=nil,sprintState=nil,updateStates=nil}
-M.ScourgeS = {active=false,conn=nil,scanConn=nil,BG=nil,BV=nil,touched={},box=nil,savedHum=nil,partCache={},partCacheT=0,hitBlockUntil=0,scrap=nil,wasInside=false,holdPos=nil}
+M.ScourgeS = {active=false,conn=nil,scanConn=nil,BG=nil,BV=nil,touched={},box=nil,savedHum=nil,partCache={},partCacheT=0,hitBlockUntil=0,scrap=nil,wasInside=false}
 M.SC = {
 BOX_CFRAME = CFrame.new(1100.908,-101.837,-62.708,1,0,0,0,1,0,0,0,1),
 BOX_SIZE = Vector3.new(34.815,17.325,18.367),
@@ -317,7 +317,6 @@ BASE_TIME = 1796783928,
 SCRAPPER = "Scrapper Operator",
 BLOCK_ANIM = "127522973624859",
 HIT_PAUSE = 0.6,
-DRIFT = 2.5,
 }
 M.scRemotes = {Swing=nil,Hit=nil,Dialogue=nil,Equip=nil}
 M.G = {}
@@ -2828,50 +2827,47 @@ if not ev then return end
 local stamp = M.SC.BASE_TIME + math.random(0,999) + math.random()
 pcall(function() ev:FireServer(item, stamp) end)
 end
-M.scRestoreCollisions = function()
-for p in pairs(M.ScourgeS.touched) do
-if p and p.Parent then pcall(function() p.CanCollide = true end) end
+-- NOCLIP: guarda el valor ORIGINAL de cada parte
+M.scCacheParts = function(c)
+local SC = M.ScourgeS
+SC.partCacheT = M.nowClock()
+SC.partCache = {}
+local ok, d = pcall(function() return c:GetDescendants() end)
+if ok and d then
+for i = 1, #d do
+if d[i]:IsA("BasePart") then SC.partCache[#SC.partCache+1] = d[i] end
 end
-M.ScourgeS.touched = {}
-M.ScourgeS.partCache = {}
+end
+end
+M.scNoclip = function()
+local SC = M.ScourgeS
+for i = 1, #SC.partCache do
+local v = SC.partCache[i]
+if v and v.Parent then
+if SC.touched[v] == nil then
+local ok, cc = pcall(function() return v.CanCollide end)
+SC.touched[v] = (ok and cc) or false
+end
+if v.CanCollide then pcall(function() v.CanCollide = false end) end
+end
+end
+end
+M.scRestoreCollisions = function()
+local SC = M.ScourgeS
+for p, orig in pairs(SC.touched) do
+if typeof(p) == "Instance" and p.Parent then
+pcall(function() p.CanCollide = orig end)
+end
+end
+SC.touched = {}
+SC.partCache = {}
+SC.partCacheT = 0
 end
 M.scRemoveForces = function()
 pcall(function() if M.ScourgeS.BG then M.ScourgeS.BG:Destroy() end end)
 M.ScourgeS.BG = nil
 pcall(function() if M.ScourgeS.BV then M.ScourgeS.BV:Destroy() end end)
 M.ScourgeS.BV = nil
-end
-M.scRestoreHum = function()
-local SC = M.ScourgeS
-local char = M.lp.Character
-if char then
-local hum = char:FindFirstChildOfClass("Humanoid")
-if hum then
-pcall(function()
-hum.AutoRotate = true
-hum.PlatformStand = false
-hum:SetStateEnabled(Enum.HumanoidStateType.GettingUp, true)
-hum:SetStateEnabled(Enum.HumanoidStateType.FallingDown, true)
-end)
-if SC.savedHum then
-pcall(function()
-if SC.savedHum.WalkSpeed then hum.WalkSpeed = SC.savedHum.WalkSpeed end
-if SC.savedHum.JumpPower then hum.JumpPower = SC.savedHum.JumpPower end
-if SC.savedHum.JumpHeight then hum.JumpHeight = SC.savedHum.JumpHeight end
-if SC.savedHum.UseJumpPower ~= nil then hum.UseJumpPower = SC.savedHum.UseJumpPower end
-if SC.savedHum.AutoRotate ~= nil then hum.AutoRotate = SC.savedHum.AutoRotate end
-end)
-end
-end
-local r = char:FindFirstChild("HumanoidRootPart")
-if r then
-pcall(function()
-r.AssemblyLinearVelocity = M.V3Z
-r.AssemblyAngularVelocity = M.V3Z
-end)
-end
-end
-SC.savedHum = nil
 end
 M.scRestoreCamera = function()
 if M.S.fcRunning then return end
@@ -2892,7 +2888,48 @@ M.scDestroyBox = function()
 pcall(function() if M.ScourgeS.box then M.ScourgeS.box:Destroy() end end)
 M.ScourgeS.box = nil
 end
--- SOLO el Scrapper Operator vivo dentro de la caja (puede no existir)
+-- RESTAURA TODO A NORMAL (noclip + humanoide + rotacion + velocidad)
+M.scFullRestore = function()
+local SC = M.ScourgeS
+M.scRemoveForces()
+M.scRestoreCollisions()
+pcall(function()
+local char = M.lp.Character
+if not char then return end
+local hum = char:FindFirstChildOfClass("Humanoid")
+if hum then
+pcall(function()
+hum.PlatformStand = false
+hum.AutoRotate = true
+hum:SetStateEnabled(Enum.HumanoidStateType.GettingUp, true)
+hum:SetStateEnabled(Enum.HumanoidStateType.FallingDown, true)
+hum:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, true)
+end)
+if SC.savedHum then
+pcall(function()
+if SC.savedHum.WalkSpeed then hum.WalkSpeed = SC.savedHum.WalkSpeed end
+if SC.savedHum.JumpPower then hum.JumpPower = SC.savedHum.JumpPower end
+if SC.savedHum.JumpHeight then hum.JumpHeight = SC.savedHum.JumpHeight end
+if SC.savedHum.UseJumpPower ~= nil then hum.UseJumpPower = SC.savedHum.UseJumpPower end
+if SC.savedHum.AutoRotate ~= nil then hum.AutoRotate = SC.savedHum.AutoRotate end
+end)
+end
+pcall(function() hum:ChangeState(Enum.HumanoidStateType.GettingUp) end)
+end
+local r = char:FindFirstChild("HumanoidRootPart")
+if r then
+pcall(function()
+local _, yaw = r.CFrame:ToEulerAnglesYXZ()
+r.CFrame = CFrame.new(r.Position) * CFrame.Angles(0, yaw or 0, 0)
+r.AssemblyLinearVelocity = M.V3Z
+r.AssemblyAngularVelocity = M.V3Z
+r.Velocity = M.V3Z
+r.RotVelocity = M.V3Z
+end)
+end
+end)
+M.scRestoreCamera()
+end
 M.scGetScrap = function()
 local SC = M.ScourgeS
 local s = SC.scrap
@@ -2916,7 +2953,6 @@ end
 end
 return nil
 end
--- TODOS los enemigos validos dentro de la caja (fallback sin scrap)
 M.scGetTargets = function()
 local out = {}
 local c = M.lp.Character
@@ -2958,18 +2994,7 @@ end
 end
 end)
 end
-M.scCacheParts = function(c)
-local SC = M.ScourgeS
-SC.partCacheT = M.nowClock()
-SC.partCache = {}
-local ok, d = pcall(function() return c:GetDescendants() end)
-if ok and d then
-for i = 1, #d do
-if d[i]:IsA("BasePart") then SC.partCache[#SC.partCache+1] = d[i] end
-end
-end
-end
--- PASO PRINCIPAL
+-- PASO PRINCIPAL: dentro = ARRIBA + VOLTEADO. fuera = TODO NORMAL
 M.scStep = function()
 local SC, CFG = M.ScourgeS, M.SC
 if not SC.active then return end
@@ -2979,40 +3004,22 @@ if not c or not c.Parent then return end
 local h = c:FindFirstChildOfClass("Humanoid")
 local r = c:FindFirstChild("HumanoidRootPart")
 if not h or not r then return end
--- FUERA DE LA CAJA: no hace NADA (ni tp ni fuerzas)
 if not M.scIsInside(r.Position) then
 if SC.wasInside then
 SC.wasInside = false
-SC.holdPos = nil
-M.scRemoveForces()
-M.scRestoreCollisions()
-pcall(function()
-h.AutoRotate = true
-h.PlatformStand = false
-h:SetStateEnabled(Enum.HumanoidStateType.GettingUp, true)
-end)
-M.scRestoreCamera()
+M.scFullRestore()
 end
 return
 end
--- DENTRO: congela DONDE ESTAS (no te sube ni te mueve)
-if not SC.wasInside or not SC.holdPos then
 SC.wasInside = true
-SC.holdPos = r.Position
-end
 pcall(function()
 h.AutoRotate = false
 h.PlatformStand = true
 h:SetStateEnabled(Enum.HumanoidStateType.GettingUp, false)
 end)
 if (M.nowClock() - SC.partCacheT) > 1 or #SC.partCache == 0 then M.scCacheParts(c) end
-for i = 1, #SC.partCache do
-local v = SC.partCache[i]
-if v and v.Parent and v.CanCollide then
-SC.touched[v] = true
-pcall(function() v.CanCollide = false end)
-end
-end
+M.scNoclip()
+local targetCF = CFrame.new(CFG.HOLD_POS) * CFG.FLIP
 if not SC.BV or SC.BV.Parent ~= r then
 M.scRemoveForces()
 local bv = Instance.new("BodyVelocity")
@@ -3025,22 +3032,15 @@ local bg = Instance.new("BodyGyro")
 bg.Name = "ScourgeHoldGyro"
 bg.P = 100000 bg.D = 500
 bg.MaxTorque = Vector3.new(math.huge,math.huge,math.huge)
-bg.CFrame = CFrame.new(SC.holdPos) * CFG.FLIP
+bg.CFrame = targetCF
 bg.Parent = r
 SC.BG = bg
 end
 SC.BV.Velocity = M.V3Z
-SC.BG.CFrame = CFrame.new(SC.holdPos) * CFG.FLIP
--- solo corrige posicion si te desvias; si no, SOLO rotacion (sin temblor)
-if (r.Position - SC.holdPos).Magnitude > CFG.DRIFT then
-r.CFrame = CFrame.new(SC.holdPos) * CFG.FLIP
+SC.BG.CFrame = targetCF
+r.CFrame = targetCF
 r.AssemblyLinearVelocity = M.V3Z
 r.AssemblyAngularVelocity = M.V3Z
-else
-r.CFrame = CFrame.new(r.Position) * CFG.FLIP
-r.AssemblyLinearVelocity = M.V3Z
-r.AssemblyAngularVelocity = M.V3Z
-end
 if not M.S.fcRunning then
 local cam = workspace.CurrentCamera
 if cam then
@@ -3056,9 +3056,7 @@ for _, name in ipairs({"Tactical Knife","Katana","Sledgehammer"}) do
 if M.scHasUsableTool(name) then weapon = name break end
 end
 M.scTryEquip(weapon)
--- SWING SIEMPRE dentro de la caja
 if M.scRemotes.Swing then pcall(function() M.scRemotes.Swing:InvokeServer() end) end
--- HIT: con scrap -> solo a el (respetando pausa). SIN scrap -> a los demas.
 if M.scRemotes.Hit then
 local ev = M.scRemotes.Hit
 if scrap then
@@ -3084,14 +3082,11 @@ SC.active = false
 M.S.scourgeActive = false
 M.safeDisconnect(SC.conn) SC.conn = nil
 M.safeDisconnect(SC.scanConn) SC.scanConn = nil
-M.scRemoveForces()
-M.scRestoreCollisions()
-M.scRestoreHum()
+M.scFullRestore()
+SC.savedHum = nil
 SC.scrap = nil
 SC.hitBlockUntil = 0
 SC.wasInside = false
-SC.holdPos = nil
-M.scRestoreCamera()
 M.scDestroyBox()
 M.notifSet("scourge","Scourge OFF",false)
 end
@@ -3109,10 +3104,10 @@ SC.active = true
 M.S.scourgeActive = true
 SC.partCache = {}
 SC.partCacheT = 0
+SC.touched = {}
 SC.hitBlockUntil = 0
 SC.scrap = nil
 SC.wasInside = false
-SC.holdPos = nil
 pcall(function()
 SC.savedHum = {WalkSpeed=hum.WalkSpeed,JumpPower=hum.JumpPower,JumpHeight=hum.JumpHeight,UseJumpPower=hum.UseJumpPower,AutoRotate=hum.AutoRotate}
 end)
@@ -3129,6 +3124,13 @@ b.CFrame = CFG.BOX_CFRAME
 b.Parent = workspace
 SC.box = b
 end)
+if M.scIsInside(root.Position) then
+pcall(function()
+root.CFrame = CFrame.new(CFG.HOLD_POS) * (root.CFrame - root.CFrame.Position)
+root.AssemblyLinearVelocity = M.V3Z
+root.AssemblyAngularVelocity = M.V3Z
+end)
+end
 M.scCacheParts(char)
 M.scGetScrap()
 M.scStep()
