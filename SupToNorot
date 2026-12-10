@@ -1,5 +1,5 @@
-local VERSION = "2.4.7"
-local HUB_NAME = "Miguel Hub V" .. VERSION
+local VERSION = "2.5.3"
+local HUB_NAME = "Sexo Hub V" .. VERSION
 if not game:IsLoaded() then game.Loaded:Wait() end
 -- ============================================================================
 task.spawn(function()
@@ -290,12 +290,14 @@ hideTimer=nil, execLabelTween=nil, antilagConn=nil, freecamClickConn=nil, flyToC
 flyTarget=nil, flyTargetPlayer=nil, walkflingNoclipConn=nil, walkflingThread=nil,
 cameraPos=Vector3.new(), cameraRot=Vector2.new(), cameraFov=70, cameraWasVisible=true,
 showPlayerCount=false, npcEspEnabled=false, nullActive=false, nullSmooth=600,
-notifVisible=false, playerCountHiddenByESP=false, fcStepConn=nil, scourgeActive=false,
+notifVisible=false, playerCountHiddenByESP=false, fcStepConn=nil, fcScrollConn=nil,
+scourgeActive=false, instantPromptsEnabled=false,
 }
 M.T = {
 ESPKey=nil,ESPConn=nil,FCKey=nil,FCConn=nil,FlyKey=nil,FlyConn=nil,AuraKey=nil,AuraConn=nil,
 WalkflingKey=nil,WalkflingConn=nil,SafeFlyKey=nil,SafeFlyConn=nil,NullKey=nil,NullConn=nil,
 StaminaKey=nil,StaminaConn=nil,ScourgeKey=nil,ScourgeConn=nil,
+InstantPrompKey=nil,InstantPrompConn=nil,
 }
 M.AuraS = {active=false,reach=21,loopConn=nil,npcEspConn=nil,aimPart="Head",pullMax=14,pullStart=7}
 M.FlyS = {flying=false,flyKeyDown=nil,flyKeyUp=nil,control={F=0,B=0,L=0,R=0,Q=0,E=0},noclipConn=nil,noclipParts={},flyThread=nil,BG=nil,BV=nil,flySpeed=1}
@@ -319,6 +321,8 @@ BLOCK_ANIM = "127522973624859",
 HIT_PAUSE = 0.6,
 }
 M.scRemotes = {Swing=nil,Hit=nil,Dialogue=nil,Equip=nil}
+M.promptOriginals = {}
+M.promptListener = nil
 M.G = {}
 M.KeyDown = {}
 M.MouseDown = {Left=false,Right=false}
@@ -347,7 +351,6 @@ M.GAP = 5
 M.BTN_H = 28
 M.ROW_H = 33
 M.PLAYER_CMDS = {"view","spectate","esp","unesp","soakill","fling","fling2","goto","copyname","aimbot"}
-M.FCState = {NAV_SPEED=Vector3.new(1,1,1), PAN_SENS=0.0032, NAV_ADJ=0.75, NAV_SHIFT=0.25, navSpeed=1, panAccum=Vector2.new(), vel=Vector3.new()}
 M.sync = {}
 do
 local q = {"8i4q","ijde","4a7a","ili0","hprx","1axm","37d2","dkao","au55"}
@@ -695,19 +698,6 @@ if ok3 and v2 then return v2 end
 end
 return M.V2Z
 end
-M.rayHit = function(origin, dir)
-local ok, hit = pcall(function()
-local _, h = workspace:FindPartOnRay(Ray.new(origin, dir))
-return h
-end)
-if ok and hit then return hit end
-local ok2, res = pcall(function() return workspace:Raycast(origin, dir) end)
-if ok2 and res then
-local ok3, p = pcall(function() return res.Position end)
-if ok3 and p then return p end
-end
-return origin + dir
-end
 M.resolveKey = function(keyName)
 local special = {[";"]="Semicolon",["."]="Period",[","]="Comma",["/"]="Slash",["\\"]="BackSlash"}
 local name
@@ -721,20 +711,14 @@ end
 M.UserInputService.InputBegan:Connect(function(input)
 pcall(function()
 if input.UserInputType == Enum.UserInputType.MouseButton1 then M.MouseDown.Left = true end
-if input.UserInputType == Enum.UserInputType.MouseButton2 then
-M.MouseDown.Right = true
-M.FCState.panAccum = M.V2Z
-end
+if input.UserInputType == Enum.UserInputType.MouseButton2 then M.MouseDown.Right = true end
 if input.UserInputType == Enum.UserInputType.Keyboard then M.KeyDown[input.KeyCode.Name] = true end
 end)
 end)
 M.UserInputService.InputEnded:Connect(function(input)
 pcall(function()
 if input.UserInputType == Enum.UserInputType.MouseButton1 then M.MouseDown.Left = false end
-if input.UserInputType == Enum.UserInputType.MouseButton2 then
-M.MouseDown.Right = false
-M.FCState.panAccum = M.V2Z
-end
+if input.UserInputType == Enum.UserInputType.MouseButton2 then M.MouseDown.Right = false end
 if input.UserInputType == Enum.UserInputType.Keyboard then M.KeyDown[input.KeyCode.Name] = false end
 end)
 end)
@@ -742,17 +726,76 @@ M.UserInputService.WindowFocusReleased:Connect(function()
 M.KeyDown = {}
 M.MouseDown.Left = false
 M.MouseDown.Right = false
-M.FCState.panAccum = M.V2Z
 end)
-M.UserInputService.InputChanged:Connect(function(input)
+-- ============================ INSTANT PROMPTS ============================
+M.applyPrompt = function(p)
 pcall(function()
-if input.UserInputType ~= Enum.UserInputType.MouseMovement then return end
-if not M.S.fcRunning then return end
-if not M.MouseDown.Right then return end
-local d = input.Delta
-M.FCState.panAccum = M.FCState.panAccum + Vector2.new(-d.Y, -d.X)
+if not p or not p:IsA("ProximityPrompt") then return end
+if not M.promptOriginals[p] then
+M.promptOriginals[p] = {hold = p.HoldDuration, dist = p.MaxActivationDistance}
+end
+local orig = M.promptOriginals[p]
+p.HoldDuration = 0
+p.MaxActivationDistance = (orig.dist or 0) * 2
 end)
+end
+M.setAllPromptsInstant = function()
+local ok, desc = pcall(function() return game:GetDescendants() end)
+if not ok or not desc then return end
+for i = 1, #desc do
+local d = desc[i]
+local okIs, isP = pcall(function() return d:IsA("ProximityPrompt") end)
+if okIs and isP then M.applyPrompt(d) end
+end
+end
+M.restoreAllPrompts = function()
+for p, orig in pairs(M.promptOriginals) do
+if typeof(p) == "Instance" and p.Parent then
+pcall(function()
+p.HoldDuration = orig.hold
+p.MaxActivationDistance = orig.dist
 end)
+end
+end
+M.promptOriginals = {}
+end
+M.startInstantPrompts = function()
+if M.S.instantPromptsEnabled then return true end
+M.S.instantPromptsEnabled = true
+M.setAllPromptsInstant()
+M.safeDisconnect(M.promptListener)
+M.promptListener = game.DescendantAdded:Connect(function(d)
+if not M.S.instantPromptsEnabled then return end
+local okIs, isP = pcall(function() return d:IsA("ProximityPrompt") end)
+if okIs and isP then M.applyPrompt(d) end
+end)
+M.notifSet("instantpromp", "InstantPromp ON", true)
+return true
+end
+M.stopInstantPrompts = function()
+if not M.S.instantPromptsEnabled then return end
+M.S.instantPromptsEnabled = false
+M.restoreAllPrompts()
+M.safeDisconnect(M.promptListener)
+M.promptListener = nil
+M.notifSet("instantpromp", "InstantPromp OFF", false)
+end
+M.toggleInstantPrompts = function()
+if M.S.instantPromptsEnabled then M.stopInstantPrompts() else M.startInstantPrompts() end
+end
+M.setToggleInstantPrompKey = function(keyName)
+local T = M.T
+M.safeDisconnect(T.InstantPrompConn) T.InstantPrompConn = nil
+if not keyName or keyName == "" then T.InstantPrompKey = nil return end
+local kc = M.resolveKey(keyName)
+if not kc then return end
+T.InstantPrompKey = #keyName == 1 and keyName:lower() or keyName
+T.InstantPrompConn = M.UserInputService.InputBegan:Connect(function(input, gp)
+if gp then return end
+if input.KeyCode == kc then M.toggleInstantPrompts() end
+end)
+M.notifTemp("instantpromp_bind","InstantPromp bind: "..T.InstantPrompKey:upper(),1.5)
+end
 -- ============================ ENEMY CLEANER ============================
 _G.__NullEnemyCleanerActive = _G.__NullEnemyCleanerActive or false
 _G.__NullEnemyCleanerConns = _G.__NullEnemyCleanerConns or {}
@@ -1335,68 +1378,92 @@ end
 end
 end
 end
--- ============================ FREECAM ============================
+-- ============================ FREECAM (estilo IY, suave) ============================
 M.Camera = workspace.CurrentCamera
 workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
 if workspace.CurrentCamera then M.Camera = workspace.CurrentCamera end
 end)
-M.FCInput = {}
-M.FCInput.anyBoxFocused = function()
-local ok, tb = pcall(function() return M.UserInputService:GetFocusedTextBox() end)
-if ok then return tb ~= nil end
-return false
+M.Spring = {}
+M.Spring.__index = M.Spring
+function M.Spring.new(freq, pos)
+local self = setmetatable({}, M.Spring)
+self.f = freq self.p = pos self.v = pos * 0
+return self
 end
+function M.Spring:Update(dt, goal)
+local f = self.f * 2 * math.pi
+local offset = goal - self.p
+local decay = math.exp(-f * dt)
+local p1 = goal + (self.v*dt - offset*(f*dt+1))*decay
+local v1 = (f*dt*(offset*f - self.v) + self.v)*decay
+self.p = p1 self.v = v1
+return p1
+end
+function M.Spring:Reset(pos) self.p = pos self.v = pos * 0 end
+M.velSpring = M.Spring.new(5, Vector3.new())
+M.panSpring = M.Spring.new(5, Vector2.new())
+M.FCState = {
+keyboard = {W=0,A=0,S=0,D=0,E=0,Q=0,Up=0,Down=0},
+mouseDelta = Vector2.new(),
+NAV_SPEED = Vector3.new(1,1,1),
+PAN_SPEED = Vector2.new(1,1) * (math.pi/64),
+NAV_ADJ = 0.75,
+NAV_SHIFT = 0.25,
+navSpeed = 1,
+}
+M.FCInput = {}
 M.FCInput.Vel = function(dt)
 local F = M.FCState
-if M.FCInput.anyBoxFocused() then return Vector3.new() end
-local W = M.keyIsDown("W") and 1 or 0
-local A = M.keyIsDown("A") and 1 or 0
-local Sd = M.keyIsDown("S") and 1 or 0
-local D = M.keyIsDown("D") and 1 or 0
-local E = M.keyIsDown("E") and 1 or 0
-local Q = M.keyIsDown("Q") and 1 or 0
-local Up = M.keyIsDown("Up") and 1 or 0
-local Down = M.keyIsDown("Down") and 1 or 0
-F.navSpeed = M.clampN(F.navSpeed + dt*(Up-Down)*F.NAV_ADJ, 0.01, 4)
-local k = Vector3.new(D-A, E-Q, Sd-W)
-if k.Magnitude > 1 then k = k.Unit end
-k = k * F.NAV_SPEED
-local mul = F.navSpeed
-if M.keyIsDown("LeftShift") then mul = F.navSpeed * F.NAV_SHIFT end
-return k * mul
+local kb = F.keyboard
+F.navSpeed = M.clampN(F.navSpeed + dt*(kb.Up-kb.Down)*F.NAV_ADJ, 0.01, 4)
+local k = Vector3.new(kb.D-kb.A, kb.E-kb.Q, kb.S-kb.W) * F.NAV_SPEED
+local shift = false
+pcall(function() shift = M.UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) end)
+return k * (F.navSpeed * (shift and F.NAV_SHIFT or 1))
 end
-M.FCInput.Pan = function()
+M.FCInput.Pan = function(dt)
 local F = M.FCState
-local a = F.panAccum
-F.panAccum = M.V2Z
-if not M.MouseDown.Right then return M.V2Z end
-local mag = a.Magnitude
-if mag > 70 then a = a * (70/mag) end
-return a * F.PAN_SENS
+local p = F.mouseDelta * F.PAN_SPEED
+F.mouseDelta = M.V2Z
+return p
+end
+M.FCInput.Keypress = function(_, state, input)
+pcall(function()
+local n = input.KeyCode.Name
+if M.FCState.keyboard[n] ~= nil then
+M.FCState.keyboard[n] = (state == Enum.UserInputState.Begin) and 1 or 0
+end
+end)
+return Enum.ContextActionResult.Sink
+end
+M.FCInput.MousePan = function(_, _, input)
+pcall(function()
+local d = input.Delta
+M.FCState.mouseDelta = Vector2.new(-d.Y, -d.X)
+end)
+return Enum.ContextActionResult.Sink
 end
 M.FCInput.SetSpeed = function(v) M.FCState.NAV_SPEED = Vector3.new(v,v,v) end
 M.FCInput.GetSpeed = function() return M.FCState.NAV_SPEED.X end
-M.FCInput.ResetMouse = function()
-M.FCState.panAccum = M.V2Z
-M.FCState.vel = M.V3Z
-end
 M.FCInput.StartCapture = function()
-M.FCState.panAccum = M.V2Z
-M.FCState.vel = M.V3Z
+local F = M.FCState
+F.mouseDelta = M.V2Z
+for k in pairs(F.keyboard) do F.keyboard[k] = 0 end
 pcall(function()
-M.ContextActionService:BindAction("FC_WHEEL", function() return Enum.ContextActionResult.Sink end, false, Enum.UserInputType.MouseWheel)
+M.ContextActionService:BindActionAtPriority("NR_FC_KB", M.FCInput.Keypress, false, M.INPUT_PRIORITY,
+Enum.KeyCode.W, Enum.KeyCode.A, Enum.KeyCode.S, Enum.KeyCode.D, Enum.KeyCode.E, Enum.KeyCode.Q, Enum.KeyCode.Up, Enum.KeyCode.Down)
 end)
 pcall(function()
-M.ContextActionService:BindAction("FC_KB", function() return Enum.ContextActionResult.Sink end, false,
-Enum.KeyCode.W, Enum.KeyCode.A, Enum.KeyCode.S, Enum.KeyCode.D, Enum.KeyCode.E, Enum.KeyCode.Q, Enum.KeyCode.Up, Enum.KeyCode.Down)
+M.ContextActionService:BindActionAtPriority("NR_FC_MP", M.FCInput.MousePan, false, M.INPUT_PRIORITY, Enum.UserInputType.MouseMovement)
 end)
 end
 M.FCInput.StopCapture = function()
-M.FCState.navSpeed = 1
-M.FCState.panAccum = M.V2Z
-M.FCState.vel = M.V3Z
-pcall(function() M.ContextActionService:UnbindAction("FC_WHEEL") end)
-pcall(function() M.ContextActionService:UnbindAction("FC_KB") end)
+local F = M.FCState
+F.navSpeed = 1
+F.mouseDelta = M.V2Z
+for k in pairs(F.keyboard) do F.keyboard[k] = 0 end
+pcall(function() M.ContextActionService:UnbindAction("NR_FC_KB") end)
+pcall(function() M.ContextActionService:UnbindAction("NR_FC_MP") end)
 end
 M.PS = {}
 M.PlayerState = {}
@@ -1441,19 +1508,16 @@ M.UserInputService.MouseBehavior = PS.mb or Enum.MouseBehavior.Default
 end)
 end
 M.StepFreecam = function(dt)
-local S, F = M.S, M.FCState
+local S = M.S
 if not S.fcRunning then return end
 pcall(function()
 local cdt = math.min(dt, 1/30)
-local target = M.FCInput.Vel(cdt)
-F.vel = F.vel:Lerp(target, math.min(cdt*10, 1))
-local pan = M.FCInput.Pan()
-S.cameraRot = Vector2.new(
-M.clampN(S.cameraRot.X + pan.X * 0.75, -math.rad(89), math.rad(89)),
-(S.cameraRot.Y + pan.Y) % (2*math.pi)
-)
-local rotCF = CFrame.fromOrientation(S.cameraRot.X, S.cameraRot.Y, 0)
-local newCF = CFrame.new(S.cameraPos) * rotCF * CFrame.new(F.vel * 64 * cdt)
+local vel = M.velSpring:Update(cdt, M.FCInput.Vel(cdt))
+local pan = M.panSpring:Update(cdt, M.FCInput.Pan(cdt))
+local zoom = math.sqrt(math.tan(math.rad(35)) / math.tan(math.rad(S.cameraFov/2)))
+S.cameraRot = S.cameraRot + pan * Vector2.new(0.75, 1) * 8 * (cdt/zoom)
+S.cameraRot = Vector2.new(M.clampN(S.cameraRot.X, -math.rad(89), math.rad(89)), S.cameraRot.Y % (2*math.pi))
+local newCF = CFrame.new(S.cameraPos) * CFrame.fromOrientation(S.cameraRot.X, S.cameraRot.Y, 0) * CFrame.new(vel * 64 * cdt)
 S.cameraPos = newCF.Position
 M.Camera.CFrame = newCF
 M.Camera.Focus = newCF * CFrame.new(0, 0, -32)
@@ -1536,11 +1600,24 @@ local S = M.S
 if S.freecamClickConn then M.safeDisconnect(S.freecamClickConn) S.freecamClickConn = nil end
 M.stopFlyTo()
 end
+M.blockScrollZoom = function()
+local S = M.S
+if S.fcScrollConn then return end
+pcall(function()
+M.ContextActionService:BindAction("NR_FC_WHEEL", function() return Enum.ContextActionResult.Sink end, false, Enum.UserInputType.MouseWheel)
+end)
+S.fcScrollConn = true
+end
+M.unblockScrollZoom = function()
+pcall(function() M.ContextActionService:UnbindAction("NR_FC_WHEEL") end)
+M.S.fcScrollConn = nil
+end
 M.stopFreecam = function()
 local S = M.S
 if not S.fcRunning then return end
 S.fcRunning = false
 M.disableFreecamClickThrough()
+M.unblockScrollZoom()
 M.FCInput.StopCapture()
 if S.fcStepConn then M.safeDisconnect(S.fcStepConn) S.fcStepConn = nil end
 pcall(function() M.RunService:UnbindFromRenderStep("NachosFreecam") end)
@@ -1551,6 +1628,8 @@ M.startFreecam = function()
 local S = M.S
 if S.fcRunning then M.stopFreecam() return end
 if S.viewing then M.stopView() end
+M.velSpring:Reset(Vector3.new())
+M.panSpring:Reset(M.V2Z)
 pcall(function()
 local char = M.lp.Character
 if char then
@@ -1569,10 +1648,15 @@ end)
 M.PlayerState.Push()
 S.fcRunning = true
 M.FCInput.StartCapture()
-M.FCInput.ResetMouse()
+local bound = pcall(function()
+M.RunService:BindToRenderStep("NachosFreecam", Enum.RenderPriority.Camera.Value, M.StepFreecam)
+end)
+if not bound then
 S.fcStepConn = M.RunService.RenderStepped:Connect(M.StepFreecam)
+end
 M.enableFreecamClickThrough()
-M.notifSet("freecam", "Freecam ON | RMB + move = look", true)
+M.blockScrollZoom()
+M.notifSet("freecam", "Freecam ON", true)
 end
 M.stopView = function()
 for _, c in pairs(M.viewConns) do M.safeDisconnect(c) end
@@ -2827,7 +2911,22 @@ if not ev then return end
 local stamp = M.SC.BASE_TIME + math.random(0,999) + math.random()
 pcall(function() ev:FireServer(item, stamp) end)
 end
--- NOCLIP: guarda el valor ORIGINAL de cada parte
+-- ORDEN: sin scrap -> HAMMER primero. con scrap -> KNIFE/KATANA primero.
+M.scPickWeapon = function(hasScrap)
+local order
+if hasScrap then
+order = {"Tactical Knife","Katana","Sledgehammer"}
+else
+order = {"Sledgehammer","Tactical Knife","Katana"}
+end
+for _, name in ipairs(order) do
+if M.scHasUsableTool(name) then return name end
+end
+for _, name in ipairs({"Sledgehammer","Tactical Knife","Katana"}) do
+if M.scHasUsableTool(name) then return name end
+end
+return "Fists"
+end
 M.scCacheParts = function(c)
 local SC = M.ScourgeS
 SC.partCacheT = M.nowClock()
@@ -2855,9 +2954,7 @@ end
 M.scRestoreCollisions = function()
 local SC = M.ScourgeS
 for p, orig in pairs(SC.touched) do
-if typeof(p) == "Instance" and p.Parent then
-pcall(function() p.CanCollide = orig end)
-end
+if typeof(p) == "Instance" and p.Parent then pcall(function() p.CanCollide = orig end) end
 end
 SC.touched = {}
 SC.partCache = {}
@@ -2888,7 +2985,6 @@ M.scDestroyBox = function()
 pcall(function() if M.ScourgeS.box then M.ScourgeS.box:Destroy() end end)
 M.ScourgeS.box = nil
 end
--- RESTAURA TODO A NORMAL (noclip + humanoide + rotacion + velocidad)
 M.scFullRestore = function()
 local SC = M.ScourgeS
 M.scRemoveForces()
@@ -2994,7 +3090,6 @@ end
 end
 end)
 end
--- PASO PRINCIPAL: dentro = ARRIBA + VOLTEADO. fuera = TODO NORMAL
 M.scStep = function()
 local SC, CFG = M.ScourgeS, M.SC
 if not SC.active then return end
@@ -3051,10 +3146,7 @@ end
 if not M.scRemotes.Hit or not M.scRemotes.Hit.Parent or not M.scRemotes.Swing or not M.scRemotes.Swing.Parent then M.scResolveRemotes() end
 local scrap = M.scGetScrap()
 M.scScanAnim()
-local weapon = "Fists"
-for _, name in ipairs({"Tactical Knife","Katana","Sledgehammer"}) do
-if M.scHasUsableTool(name) then weapon = name break end
-end
+local weapon = M.scPickWeapon(scrap ~= nil)
 M.scTryEquip(weapon)
 if M.scRemotes.Swing then pcall(function() M.scRemotes.Swing:InvokeServer() end) end
 if M.scRemotes.Hit then
@@ -3702,7 +3794,7 @@ M.COMMAND_INFO = {
 {"togglefc [key]","Bind Freecam key"},
 {"view / spectate n","Spectate player"},
 {"unview","Stop spectating"},
-{"freecam / fc","Freecam (hold RMB + move mouse)"},
+{"freecam / fc","Freecam"},
 {"unfreecam","Exit freecam"},
 {"fcspeed n","Set freecam speed"},
 {"fixcam","Reset camera"},
@@ -3731,6 +3823,10 @@ M.COMMAND_INFO = {
 {"scourge / unscourge","Scourge (solo dentro de la caja)"},
 {"togglescourge [key]","Bind Scourge toggle key"},
 {"untogglescourge","Unbind Scourge toggle key"},
+{"instantpromp","Instant prompts + 2x distance"},
+{"uninstantpromp","Restore prompts"},
+{"toggleinstantpromp [key]","Bind InstantPromp key"},
+{"untoggleinstantpromp","Unbind InstantPromp key"},
 }
 M.ABUSE_COMMANDS = {
 {"soakill [player]","Kill player"},
@@ -3892,6 +3988,12 @@ M.cmdHints = {
 {p="^untogglescourge%s*$",h=function() return "Unbind Scourge toggle" end},
 {p="^scourge%s*$",h=function() if M.ScourgeS.active then return "Scourge already ON" else return "Start Scourge (solo dentro de caja)" end end},
 {p="^unscourge%s*$",h=function() if M.ScourgeS.active then return "Stop Scourge" else return "Scourge already OFF" end end},
+{p="^toggleinstantpromp%s+(%S+)",h=function(m) return "Bind InstantPromp toggle: "..m:upper() end},
+{p="^toggleinstantpromp%s*$",h=function() if M.S.instantPromptsEnabled then return "Stop InstantPromp" else return "Start InstantPromp" end end},
+{p="^untoggleinstantpromp%s*$",h=function() return "Unbind InstantPromp toggle" end},
+{p="^instantpromp%s*$",h=function() if M.S.instantPromptsEnabled then return "InstantPromp already ON" else return "Hold 0 + 2x prompt distance" end end},
+{p="^uninstantpromp%s*$",h=function() if M.S.instantPromptsEnabled then return "Restore all prompts" else return "InstantPromp already OFF" end end},
+{p="^noinstantpromp%s*$",h=function() return "Restore all prompts" end},
 {p="^stamina%s*$",h=function() if M.StaminaS.active then return "Restore normal stamina" else return "Already normal" end end},
 {p="^nostamina%s*$",h=function() if M.StaminaS.active then return "Already OFF" else return "Disable stamina drain" end end},
 {p="^unstamina%s*$",h=function() return "Restore normal stamina" end},
@@ -4019,6 +4121,11 @@ elseif cmd == "unscourge" or cmd == "noscourge" or cmd == "unautoscourge" or cmd
 elseif cmd == "togglescourge" or cmd == "toggleautoscourge" then
 if arg1 then M.setToggleScourgeKey(arg1) else M.toggleScourge() end
 elseif cmd == "untogglescourge" or cmd == "untoggleautoscourge" then M.setToggleScourgeKey(nil)
+elseif cmd == "instantpromp" or cmd == "instantprompt" then M.startInstantPrompts()
+elseif cmd == "uninstantpromp" or cmd == "noinstantpromp" or cmd == "uninstantprompt" then M.stopInstantPrompts()
+elseif cmd == "toggleinstantpromp" or cmd == "toggleinstantprompt" then
+if arg1 then M.setToggleInstantPrompKey(arg1) else M.toggleInstantPrompts() end
+elseif cmd == "untoggleinstantpromp" or cmd == "untoggleinstantprompt" then M.setToggleInstantPrompKey(nil)
 elseif cmd == "stamina" then if M.StaminaS.active then M.stopStaminaDisable() end
 elseif cmd == "nostamina" then M.startStaminaDisable()
 elseif cmd == "unstamina" then M.stopStaminaDisable()
