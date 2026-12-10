@@ -736,7 +736,7 @@ M.promptOriginals[p] = {hold = p.HoldDuration, dist = p.MaxActivationDistance}
 end
 local orig = M.promptOriginals[p]
 p.HoldDuration = 0
-p.MaxActivationDistance = (orig.dist or 0) * 2
+p.MaxActivationDistance = (orig.dist or 0) * 4
 end)
 end
 M.setAllPromptsInstant = function()
