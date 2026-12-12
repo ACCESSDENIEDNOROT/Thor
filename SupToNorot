@@ -291,7 +291,7 @@ flyTarget=nil, flyTargetPlayer=nil, walkflingNoclipConn=nil, walkflingThread=nil
 cameraPos=Vector3.new(), cameraRot=Vector2.new(), cameraFov=70, cameraWasVisible=true,
 showPlayerCount=false, npcEspEnabled=false, nullActive=false, nullSmooth=600,
 notifVisible=false, playerCountHiddenByESP=false, fcStepConn=nil, fcScrollConn=nil,
-scourgeActive=false, instantPromptsEnabled=false,
+scourgeActive=false, instantPromptsEnabled=false, guiGuardActive=false,
 }
 M.T = {
 ESPKey=nil,ESPConn=nil,FCKey=nil,FCConn=nil,FlyKey=nil,FlyConn=nil,AuraKey=nil,AuraConn=nil,
@@ -324,6 +324,7 @@ M.FNAF_URL = "https://raw.githubusercontent.com/ProyectOrsen/kakita/refs/heads/m
 M.scRemotes = {Swing=nil,Hit=nil,Dialogue=nil,Equip=nil}
 M.promptOriginals = setmetatable({}, {__mode = "k"})
 M.promptListener = nil
+M.guiGuardConns = {}
 M.G = {}
 M.KeyDown = {}
 M.MouseDown = {Left=false,Right=false}
@@ -763,6 +764,136 @@ M.FCState.gotDelta = true
 end
 end)
 end)
+-- ============================ GUI GUARD (anti copias externas) ============================
+M.guiRoots = function()
+local roots = {}
+pcall(function() if M.playerGui then roots[#roots+1] = M.playerGui end end)
+pcall(function() roots[#roots+1] = game:GetService("CoreGui") end)
+pcall(function() if gethui then local h = gethui() if h then roots[#roots+1] = h end end end)
+return roots
+end
+M.isOwnGui = function(inst)
+local G = M.G
+return inst == G.PARENT or inst == G.flashGui or inst == G.playerCountGui or inst == G.notifGui
+end
+M.isForeignHubGui = function(inst)
+local ok, r = pcall(function()
+if not inst:IsA("ScreenGui") then return false end
+if M.isOwnGui(inst) then return false end
+local n = inst.Name
+if n == "PlayerCountGui" or n == "FlashGui" then return true end
+if n:find("^NachosHubV") then return true end
+if n:find("^NR_Notify_") then return true end
+return false
+end)
+if ok then return r end
+return false
+end
+M.purgeForeignGuis = function()
+local removed = 0
+for _, root in ipairs(M.guiRoots()) do
+pcall(function()
+for _, d in ipairs(root:GetDescendants()) do
+if M.isForeignHubGui(d) then
+pcall(function() d:Destroy() end)
+removed = removed + 1
+end
+end
+end)
+end
+return removed
+end
+M.reassertGuiState = function()
+pcall(function()
+local G, S = M.G, M.S
+if G.playerCountGui then
+G.playerCountGui.Enabled = S.showPlayerCount
+G.playerCountGui.DisplayOrder = 999998
+end
+if G.flashGui then
+G.flashGui.Enabled = false
+G.flashGui.DisplayOrder = 999999
+end
+if G.notifGui then G.notifGui.DisplayOrder = 2147483647 end
+if G.notifBox then G.notifBox.Visible = S.notifVisible end
+if G.PARENT then G.PARENT.DisplayOrder = 2147483647 end
+if G.countLabel then
+G.countLabel.Position = UDim2.fromOffset(20,350)
+G.countLabel.Size = UDim2.fromOffset(220,60)
+end
+if M.updatePlayerCountColor then M.updatePlayerCountColor() end
+end)
+end
+M.startGuiGuard = function()
+if M.S.guiGuardActive then return end
+M.S.guiGuardActive = true
+for _, root in ipairs(M.guiRoots()) do
+pcall(function()
+local c = root.DescendantAdded:Connect(function(d)
+if not M.S.guiGuardActive then return end
+pcall(function()
+if M.isForeignHubGui(d) then
+d:Destroy()
+M.reassertGuiState()
+end
+end)
+end)
+M.guiGuardConns[#M.guiGuardConns+1] = c
+end)
+end
+M.purgeForeignGuis()
+M.reassertGuiState()
+end
+M.stopGuiGuard = function()
+if not M.S.guiGuardActive then return end
+M.S.guiGuardActive = false
+for _, c in ipairs(M.guiGuardConns) do M.safeDisconnect(c) end
+M.guiGuardConns = {}
+end
+M.doFixGui = function()
+M.startGuiGuard()
+local n = M.purgeForeignGuis()
+M.reassertGuiState()
+M.notifTemp("fixgui", "GUI fixed (" .. n .. " removed)", 1.5)
+return true
+end
+-- carga externa protegida: sin autoexec duplicado + sin GUIs clonadas
+M.safeExternalLoad = function(url, key, label)
+if type(loadstring) ~= "function" then
+M.notifSet(key, label .. " FAILED (no loadstring)", false)
+return false
+end
+M.startGuiGuard()
+local savedCfg = _G.CmdConfigs
+_G.CmdConfigs = nil
+local okHttp, src = pcall(function() return game:HttpGet(url) end)
+if not okHttp or type(src) ~= "string" or src == "" then
+_G.CmdConfigs = savedCfg
+M.notifSet(key, label .. " FAILED (http)", false)
+return false
+end
+local okc, fn = pcall(loadstring, src)
+if not okc or type(fn) ~= "function" then
+_G.CmdConfigs = savedCfg
+M.notifSet(key, label .. " FAILED (compile)", false)
+return false
+end
+local okr = pcall(fn)
+task.spawn(function()
+for i = 1, 24 do
+M.purgeForeignGuis()
+M.reassertGuiState()
+task.wait(0.25)
+end
+_G.CmdConfigs = savedCfg
+end)
+if not okr then
+M.notifSet(key, label .. " FAILED", false)
+return false
+end
+M.notifTemp(key, label, 1.5)
+return true
+end
 -- ============================ INSTANT PROMPTS ============================
 M.applyPrompt = function(p)
 pcall(function()
@@ -2204,37 +2335,16 @@ elseif Clipboard then Clipboard.set(target.Name) end
 end)
 end
 M.doAimbot = function()
-if type(loadstring) ~= "function" then return false end
-return pcall(function() loadstring(game:HttpGet("https://raw.githubusercontent.com/ProyectOrsen/sadsad/refs/heads/main/xa"))() end)
+return M.safeExternalLoad("https://raw.githubusercontent.com/ProyectOrsen/sadsad/refs/heads/main/xa", "aimbot", "Aimbot loaded")
 end
 M.doAimbot2 = function() return true end
 M.doIA = function()
-if type(loadstring) ~= "function" then return false end
-return pcall(function() loadstring(game:HttpGet("https://raw.githubusercontent.com/ProyectOrsen/ninnitruco/refs/heads/main/ninnihub"))() end)
+return M.safeExternalLoad("https://raw.githubusercontent.com/ProyectOrsen/ninnitruco/refs/heads/main/ninnihub", "ia", "Ninni Hub loaded")
 end
 M.doHavoc = function() return true end
--- ============================ FNAF (carga unica, sin off) ============================
+-- ============================ FNAF ============================
 M.doFnaf = function()
-if type(loadstring) ~= "function" then
-M.notifSet("fnaf","Fnaf FAILED (no loadstring)",false)
-return false
-end
-local okHttp, src = pcall(function() return game:HttpGet(M.FNAF_URL) end)
-if not okHttp or type(src) ~= "string" or src == "" then
-M.notifSet("fnaf","Fnaf FAILED (http)",false)
-return false
-end
-local okc, fn = pcall(loadstring, src)
-if not okc or type(fn) ~= "function" then
-M.notifSet("fnaf","Fnaf FAILED (compile)",false)
-return false
-end
-if not pcall(fn) then
-M.notifSet("fnaf","Fnaf FAILED",false)
-return false
-end
-M.notifTemp("fnaf","Fnaf loaded",1.5)
-return true
+return M.safeExternalLoad(M.FNAF_URL, "fnaf", "Fnaf loaded")
 end
 -- ============================ FLY ============================
 M.startNoclip = function()
@@ -2494,12 +2604,10 @@ end)
 M.notifSet("antilag","AntiLag ON",true)
 end
 M.doRspy = function()
-if type(loadstring) ~= "function" then return false end
-return pcall(function() loadstring(game:HttpGet("https://gitlab.com/upio/cobalt/-/releases/permalink/latest/downloads/Cobalt.luau"))() end)
+return M.safeExternalLoad("https://gitlab.com/upio/cobalt/-/releases/permalink/latest/downloads/Cobalt.luau", "rspy", "RemoteSpy loaded")
 end
 M.doSimpleSpy = function()
-if type(loadstring) ~= "function" then return false end
-return pcall(function() loadstring(game:HttpGet("https://raw.githubusercontent.com/infyiff/backup/main/SimpleSpyV3/main.lua"))() end)
+return M.safeExternalLoad("https://raw.githubusercontent.com/infyiff/backup/main/SimpleSpyV3/main.lua", "simplespy", "SimpleSpy loaded")
 end
 -- ============================ JERK (sin tool, toggleable) ============================
 M.jerkTrackTime = function()
@@ -3864,6 +3972,8 @@ M.COMMAND_INFO = {
 {"unfreecam","Exit freecam"},
 {"fcspeed n","Set freecam speed"},
 {"fixcam","Reset camera"},
+{"fixgui / cleangui","Remove cloned hub GUIs"},
+{"guiguard / unguiguard","Toggle anti-clone GUI guard"},
 {"fb / fullbright","Enable fullbright"},
 {"unfb","Disable fullbright"},
 {"day / night / nofog","Lighting tweaks"},
@@ -4058,6 +4168,10 @@ M.cmdHints = {
 {p="^untogglescourge%s*$",h=function() return "Unbind Scourge toggle" end},
 {p="^scourge%s*$",h=function() if M.ScourgeS.active then return "Scourge already ON" else return "Start Scourge (solo dentro de caja)" end end},
 {p="^unscourge%s*$",h=function() if M.ScourgeS.active then return "Stop Scourge" else return "Scourge already OFF" end end},
+{p="^fixgui%s*$",h=function() return "Remove cloned hub GUIs" end},
+{p="^cleangui%s*$",h=function() return "Remove cloned hub GUIs" end},
+{p="^guiguard%s*$",h=function() if M.S.guiGuardActive then return "GUI guard already ON" else return "Enable anti-clone GUI guard" end end},
+{p="^unguiguard%s*$",h=function() return "Disable anti-clone GUI guard" end},
 {p="^toggleinstantpromp%s+(%S+)",h=function(m) return "Bind InstantPromp toggle: "..m:upper() end},
 {p="^toggleinstantpromp%s*$",h=function() if M.S.instantPromptsEnabled then return "Stop InstantPromp" else return "Start InstantPromp" end end},
 {p="^untoggleinstantpromp%s*$",h=function() return "Unbind InstantPromp toggle" end},
@@ -4203,6 +4317,9 @@ elseif cmd == "uninstantpromp" or cmd == "noinstantpromp" or cmd == "uninstantpr
 elseif cmd == "toggleinstantpromp" or cmd == "toggleinstantprompt" then
 if arg1 then M.setToggleInstantPrompKey(arg1) else M.toggleInstantPrompts() end
 elseif cmd == "untoggleinstantpromp" or cmd == "untoggleinstantprompt" then M.setToggleInstantPrompKey(nil)
+elseif cmd == "fixgui" or cmd == "cleangui" or cmd == "guifix" then M.doFixGui()
+elseif cmd == "guiguard" then M.startGuiGuard() M.notifTemp("guiguard","GUI guard ON",1.5)
+elseif cmd == "unguiguard" or cmd == "noguiguard" then M.stopGuiGuard() M.notifTemp("guiguard","GUI guard OFF",1.5)
 elseif cmd == "stamina" then if M.StaminaS.active then M.stopStaminaDisable() end
 elseif cmd == "nostamina" then M.startStaminaDisable()
 elseif cmd == "unstamina" then M.stopStaminaDisable()
@@ -4562,6 +4679,9 @@ if M.G.playerCountLabel and M.G.playerCountLabel.Parent then
 M.G.playerCountLabel.Text = #M.Players:GetPlayers() .. " players"
 end
 if M.S.showPlayerCount then M.updatePlayerCountColor() end
+if M.G.playerCountGui and M.G.playerCountGui.Enabled ~= M.S.showPlayerCount then
+M.G.playerCountGui.Enabled = M.S.showPlayerCount
+end
 end)
 task.wait(1)
 end
@@ -4587,6 +4707,7 @@ if M.WS.active then task.wait(0.1) M.wsApply() end
 end)
 M.setupDeathListener()
 M.startNpcEspLoop()
+M.startGuiGuard()
 if _G.CmdConfigs then
 task.spawn(function()
 task.wait(1)
