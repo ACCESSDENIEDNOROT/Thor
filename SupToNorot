@@ -298,6 +298,7 @@ ESPKey=nil,ESPConn=nil,FCKey=nil,FCConn=nil,FlyKey=nil,FlyConn=nil,AuraKey=nil,A
 WalkflingKey=nil,WalkflingConn=nil,SafeFlyKey=nil,SafeFlyConn=nil,NullKey=nil,NullConn=nil,
 StaminaKey=nil,StaminaConn=nil,ScourgeKey=nil,ScourgeConn=nil,
 InstantPrompKey=nil,InstantPrompConn=nil,
+JerkKey=nil,JerkConn=nil,
 }
 M.AuraS = {active=false,reach=21,loopConn=nil,npcEspConn=nil,aimPart="Head",pullMax=14,pullStart=7}
 M.FlyS = {flying=false,flyKeyDown=nil,flyKeyUp=nil,control={F=0,B=0,L=0,R=0,Q=0,E=0},noclipConn=nil,noclipParts={},flyThread=nil,BG=nil,BV=nil,flySpeed=1}
@@ -306,7 +307,8 @@ M.PredictS = {baseTime=0.45,userMultiplier=1.1,velocityScale=true,distanceScale=
 M.WS = {active=false,speed=16,default=16,loopConn=nil,charConn=nil}
 M.PosS = {saved=nil,saveActive=false,loadActive=false,saveConn=nil,loadConn=nil}
 M.StaminaS = {active=false,conn=nil,sprintState=nil,updateStates=nil}
-M.ScourgeS = {active=false,conn=nil,scanConn=nil,BG=nil,BV=nil,touched={},box=nil,savedHum=nil,partCache={},partCacheT=0,hitBlockUntil=0,scrap=nil,wasInside=false}
+M.ScourgeS = {active=false,conn=nil,BG=nil,BV=nil,touched={},box=nil,savedHum=nil,partCache={},partCacheT=0,scrap=nil,wasInside=false}
+M.JerkS = {active=false,thread=nil,track=nil,lastHum=nil,isR15=false}
 M.SC = {
 BOX_CFRAME = CFrame.new(1100.908,-101.837,-62.708,1,0,0,0,1,0,0,0,1),
 BOX_SIZE = Vector3.new(34.815,17.325,18.367),
@@ -317,17 +319,9 @@ CAM_LOOK_OFFSET = Vector3.new(8,-4,0),
 FLIP = CFrame.Angles(math.pi,0,0),
 BASE_TIME = 1796783928,
 SCRAPPER = "Scrapper Operator",
-BLOCK_ANIMS = {
-"127522973624859",
-"83347423157868",
-"76217218200539",
-"126373854356469",
-"75949975986564",
-},
-HIT_PAUSE = 0.6,
 }
+M.FNAF_URL = "https://raw.githubusercontent.com/ProyectOrsen/kakita/refs/heads/main/nose"
 M.scRemotes = {Swing=nil,Hit=nil,Dialogue=nil,Equip=nil}
--- TABLA DEBIL: no retiene prompts destruidos (sin memory leak)
 M.promptOriginals = setmetatable({}, {__mode = "k"})
 M.promptListener = nil
 M.G = {}
@@ -372,7 +366,7 @@ ignoreUntil = 0,
 }
 M.sync = {}
 do
-local q = {"8i4q","ijde","4a7a","ili0","hprx","1axm","37d2","dkao","au55"}
+local q = {"8i4q","ijde","4a7a","ili0","hprx","1axm","37d2","dkao","au55","4pds"}
 for i = 1, #q do
 local s = q[i]
 local n = 0
@@ -756,7 +750,6 @@ M.MouseDown.Right = false
 M.FCState.panAccum = M.V2Z
 M.FCState.lastLoc = nil
 end)
--- GIRO: input.Delta directo (funciona con MouseBehavior.Default, SIN LockCenter)
 M.UserInputService.InputChanged:Connect(function(input)
 pcall(function()
 if input.UserInputType ~= Enum.UserInputType.MouseMovement then return end
@@ -1462,7 +1455,6 @@ return M.V2Z
 end
 local acc = F.panAccum
 F.panAccum = M.V2Z
--- fallback si el executor no entrega input.Delta
 if not F.gotDelta then
 local ok, loc = pcall(function() return M.UserInputService:GetMouseLocation() end)
 if ok and loc then
@@ -1475,7 +1467,6 @@ end
 else
 F.lastLoc = nil
 end
--- re-centrar SOLO cerca del borde (sin LockCenter, con ventana anti-feedback)
 if type(mousemoverel) == "function" then
 local ok, loc = pcall(function() return M.UserInputService:GetMouseLocation() end)
 if ok and loc then
@@ -2222,6 +2213,29 @@ if type(loadstring) ~= "function" then return false end
 return pcall(function() loadstring(game:HttpGet("https://raw.githubusercontent.com/ProyectOrsen/ninnitruco/refs/heads/main/ninnihub"))() end)
 end
 M.doHavoc = function() return true end
+-- ============================ FNAF (carga unica, sin off) ============================
+M.doFnaf = function()
+if type(loadstring) ~= "function" then
+M.notifSet("fnaf","Fnaf FAILED (no loadstring)",false)
+return false
+end
+local okHttp, src = pcall(function() return game:HttpGet(M.FNAF_URL) end)
+if not okHttp or type(src) ~= "string" or src == "" then
+M.notifSet("fnaf","Fnaf FAILED (http)",false)
+return false
+end
+local okc, fn = pcall(loadstring, src)
+if not okc or type(fn) ~= "function" then
+M.notifSet("fnaf","Fnaf FAILED (compile)",false)
+return false
+end
+if not pcall(fn) then
+M.notifSet("fnaf","Fnaf FAILED",false)
+return false
+end
+M.notifTemp("fnaf","Fnaf loaded",1.5)
+return true
+end
 -- ============================ FLY ============================
 M.startNoclip = function()
 local F = M.FlyS
@@ -2487,49 +2501,97 @@ M.doSimpleSpy = function()
 if type(loadstring) ~= "function" then return false end
 return pcall(function() loadstring(game:HttpGet("https://raw.githubusercontent.com/infyiff/backup/main/SimpleSpyV3/main.lua"))() end)
 end
-M.doJerk = function()
-return pcall(function()
-local char = M.lp.Character
-if not char then return end
-local humanoid = char:FindFirstChildWhichIsA("Humanoid")
-local backpack = M.lp:FindFirstChildWhichIsA("Backpack")
-if not humanoid or not backpack then return end
-local tool = Instance.new("Tool")
-tool.Name = "Jerk Off"
-tool.ToolTip = "Jerk tool"
-tool.RequiresHandle = false
-tool.Parent = backpack
-local jorkin, track = false, nil
-local function stopIt()
-jorkin = false
-if track then pcall(function() track:Stop() end) track = nil end
+-- ============================ JERK (sin tool, toggleable) ============================
+M.jerkTrackTime = function()
+local ok, v = pcall(function() return M.JerkS.track.TimePosition end)
+if ok and type(v) == "number" then return v end
+return 999
 end
-tool.Equipped:Connect(function() jorkin = true end)
-tool.Unequipped:Connect(stopIt)
-humanoid.Died:Connect(stopIt)
-task.spawn(function()
-while task.wait() do
-if jorkin then
+M.jerkKillTrack = function()
 pcall(function()
-local isR15 = humanoid.RigType == Enum.HumanoidRigType.R15
-if not track then
+if M.JerkS.track then
+M.JerkS.track:Stop(0.1)
+M.JerkS.track:Destroy()
+end
+end)
+M.JerkS.track = nil
+end
+M.startJerk = function()
+if M.JerkS.active then return true end
+local char = M.lp.Character
+if not char then M.notifSet("jerk","Jerk FAILED (no char)",false) return false end
+local hum = char:FindFirstChildOfClass("Humanoid")
+if not hum then M.notifSet("jerk","Jerk FAILED (no humanoid)",false) return false end
+M.JerkS.active = true
+M.JerkS.lastHum = nil
+M.JerkS.thread = task.spawn(function()
+while M.JerkS.active do
+pcall(function()
+local c = M.lp.Character
+if not c or not c.Parent then return end
+local h = c:FindFirstChildOfClass("Humanoid")
+if not h or not h.Parent or h.Health <= 0 then return end
+if h ~= M.JerkS.lastHum then
+M.jerkKillTrack()
+M.JerkS.lastHum = h
+local okRig, rig = pcall(function() return h.RigType end)
+M.JerkS.isR15 = (okRig and rig == Enum.HumanoidRigType.R15) or false
 local anim = Instance.new("Animation")
-anim.AnimationId = not isR15 and "rbxassetid://72042024" or "rbxassetid://698251653"
-track = humanoid:LoadAnimation(anim)
+anim.AnimationId = M.JerkS.isR15 and "rbxassetid://698251653" or "rbxassetid://72042024"
+local animator = h:FindFirstChildOfClass("Animator")
+if animator then
+M.JerkS.track = animator:LoadAnimation(anim)
+else
+M.JerkS.track = h:LoadAnimation(anim)
 end
-track:Play()
-track:AdjustSpeed(isR15 and 0.7 or 0.65)
-track.TimePosition = 0.6
+pcall(function() M.JerkS.track.Looped = false end)
+end
+local tr = M.JerkS.track
+if not tr then return end
+tr:Play(0.1)
+tr:AdjustSpeed(M.JerkS.isR15 and 0.7 or 0.65)
+pcall(function() tr.TimePosition = 0.6 end)
 end)
+if not M.JerkS.active then break end
 task.wait(0.1)
-local lim = 0.7
-if humanoid.RigType ~= Enum.HumanoidRigType.R15 then lim = 0.65 end
-while track and track.TimePosition < lim do task.wait(0.1) end
-if track then pcall(function() track:Stop() end) track = nil end
+local limit = M.JerkS.isR15 and 0.7 or 0.65
+local t0 = M.nowClock()
+while M.JerkS.active and M.jerkTrackTime() < limit and (M.nowClock() - t0) < 2 do
+task.wait(0.05)
 end
+pcall(function() if M.JerkS.track then M.JerkS.track:Stop(0.1) end end)
+task.wait(0.03)
 end
+M.jerkKillTrack()
+M.JerkS.lastHum = nil
 end)
+M.notifSet("jerk","Jerk ON",true)
+return true
+end
+M.stopJerk = function()
+if not M.JerkS.active then return end
+M.JerkS.active = false
+M.safeCancel(M.JerkS.thread) M.JerkS.thread = nil
+M.jerkKillTrack()
+M.JerkS.lastHum = nil
+M.notifSet("jerk","Jerk OFF",false)
+end
+M.toggleJerk = function()
+if M.JerkS.active then M.stopJerk() else M.startJerk() end
+end
+M.doJerk = function() return M.startJerk() end
+M.setToggleJerkKey = function(keyName)
+local T = M.T
+M.safeDisconnect(T.JerkConn) T.JerkConn = nil
+if not keyName or keyName == "" then T.JerkKey = nil return end
+local kc = M.resolveKey(keyName)
+if not kc then return end
+T.JerkKey = #keyName == 1 and keyName:lower() or keyName
+T.JerkConn = M.UserInputService.InputBegan:Connect(function(input, gp)
+if gp then return end
+if input.KeyCode == kc then M.toggleJerk() end
 end)
+M.notifTemp("jerk_bind","Jerk bind: "..T.JerkKey:upper(),1.5)
 end
 -- ============================ NPC / AURA ============================
 M.findRemoteEventByName = function(name)
@@ -3107,31 +3169,6 @@ end
 end)
 return out
 end
--- escanea las 5 anims bloqueadas
-M.scScanAnim = function()
-local SC = M.ScourgeS
-local s = SC.scrap
-if not s or not s.Parent then return end
-pcall(function()
-local h = s:FindFirstChildOfClass("Humanoid")
-if not h then return end
-local an = h:FindFirstChildOfClass("Animator")
-if not an then return end
-local tracks = an:GetPlayingAnimationTracks()
-for i = 1, #tracks do
-local a = tracks[i].Animation
-if a then
-local id = tostring(a.AnimationId)
-for j = 1, #M.SC.BLOCK_ANIMS do
-if id:find(M.SC.BLOCK_ANIMS[j], 1, true) then
-SC.hitBlockUntil = M.nowClock() + M.SC.HIT_PAUSE
-return
-end
-end
-end
-end
-end)
-end
 M.scStep = function()
 local SC, CFG = M.ScourgeS, M.SC
 if not SC.active then return end
@@ -3187,17 +3224,14 @@ end
 end
 if not M.scRemotes.Hit or not M.scRemotes.Hit.Parent or not M.scRemotes.Swing or not M.scRemotes.Swing.Parent then M.scResolveRemotes() end
 local scrap = M.scGetScrap()
-M.scScanAnim()
 local weapon = M.scPickWeapon(scrap ~= nil)
 M.scTryEquip(weapon)
 if M.scRemotes.Swing then pcall(function() M.scRemotes.Swing:InvokeServer() end) end
 if M.scRemotes.Hit then
 local ev = M.scRemotes.Hit
 if scrap then
-if M.nowClock() >= SC.hitBlockUntil then
 local hd = scrap:FindFirstChild("Head")
 if hd then pcall(function() ev:FireServer(hd, hd.Position) end) end
-end
 else
 local targets = M.scGetTargets()
 for i = 1, #targets do
@@ -3215,11 +3249,9 @@ if not SC.active then return end
 SC.active = false
 M.S.scourgeActive = false
 M.safeDisconnect(SC.conn) SC.conn = nil
-M.safeDisconnect(SC.scanConn) SC.scanConn = nil
 M.scFullRestore()
 SC.savedHum = nil
 SC.scrap = nil
-SC.hitBlockUntil = 0
 SC.wasInside = false
 M.scDestroyBox()
 M.notifSet("scourge","Scourge OFF",false)
@@ -3239,7 +3271,6 @@ M.S.scourgeActive = true
 SC.partCache = {}
 SC.partCacheT = 0
 SC.touched = {}
-SC.hitBlockUntil = 0
 SC.scrap = nil
 SC.wasInside = false
 pcall(function()
@@ -3269,13 +3300,6 @@ M.scCacheParts(char)
 M.scGetScrap()
 M.scStep()
 SC.conn = M.RunService.Stepped:Connect(M.scStep)
-SC.scanConn = M.RunService.RenderStepped:Connect(function()
-if not M.ScourgeS.active then return end
-pcall(function()
-M.scGetScrap()
-M.scScanAnim()
-end)
-end)
 if M.scIsInside(root.Position) then
 M.notifSet("scourge","Scourge ON",true)
 else
@@ -3894,6 +3918,7 @@ M.ABUSE_COMMANDS = {
 {"aimbot2","Load aimbot 2"},
 {"ia","Load Ninni Hub"},
 {"havoc","Load Havoc"},
+{"fnaf","Load Fnaf script (no off)"},
 {"aura / unaura","Aura toggle"},
 {"aurareach n","Set aura range"},
 {"aurapart [part]","Set aura aim part"},
@@ -3903,7 +3928,9 @@ M.ABUSE_COMMANDS = {
 {"nonpcs / npcsoff","Disable NPC ESP"},
 {"rspy / remotespy","Load remote spy"},
 {"simplespy","Load SimpleSpy V3"},
-{"jerk","Load jerk tool"},
+{"jerk / unjerk","Jerk anim (no tool)"},
+{"togglejerk [key]","Toggle jerk / bind key"},
+{"untogglejerk","Unbind jerk key"},
 {"fly / unfly","Toggle fly"},
 {"togglefly [key]","Bind fly toggle"},
 {"flyspeed n","Set fly speed"},
@@ -3964,6 +3991,7 @@ if M.FlyS.flying then M.stopFly() end
 if M.SafeFlyS.active then M.stopSafeFly() end
 if M.StaminaS.active then M.stopStaminaDisable() end
 if M.ScourgeS.active then M.stopScourge() end
+if M.JerkS.active then M.stopJerk() end
 end
 local bgc, pnc = C.BG, C.PANEL
 if on then bgc, pnc = C.ABUSE_BG, C.ABUSE_PANEL end
@@ -4036,6 +4064,13 @@ M.cmdHints = {
 {p="^instantpromp%s*$",h=function() if M.S.instantPromptsEnabled then return "InstantPromp already ON" else return "Hold 0 + 2x prompt distance" end end},
 {p="^uninstantpromp%s*$",h=function() if M.S.instantPromptsEnabled then return "Restore all prompts" else return "InstantPromp already OFF" end end},
 {p="^noinstantpromp%s*$",h=function() return "Restore all prompts" end},
+{p="^togglejerk%s+(%S+)",h=function(m) return "Bind Jerk toggle: "..m:upper() end},
+{p="^togglejerk%s*$",h=function() if M.JerkS.active then return "Stop Jerk" else return "Start Jerk (no tool)" end end},
+{p="^untogglejerk%s*$",h=function() return "Unbind Jerk toggle" end},
+{p="^jerk%s*$",h=function() if not M.S.abuseMode then return "Requires abuse mode" end if M.JerkS.active then return "Jerk already ON" else return "Start Jerk (no tool)" end end},
+{p="^unjerk%s*$",h=function() if M.JerkS.active then return "Stop Jerk" else return "Jerk already OFF" end end},
+{p="^nojerk%s*$",h=function() return "Stop Jerk" end},
+{p="^fnaf%s*$",h=function() if not M.S.abuseMode then return "Requires abuse mode" end return "Load Fnaf script (no off)" end},
 {p="^stamina%s*$",h=function() if M.StaminaS.active then return "Restore normal stamina" else return "Already normal" end end},
 {p="^nostamina%s*$",h=function() if M.StaminaS.active then return "Already OFF" else return "Disable stamina drain" end end},
 {p="^unstamina%s*$",h=function() return "Restore normal stamina" end},
@@ -4292,13 +4327,18 @@ elseif cmd == "aimbot" then if not S.abuseMode then return end M.doAimbot()
 elseif cmd == "aimbot2" then if not S.abuseMode then return end M.doAimbot2()
 elseif cmd == "ia" then if not S.abuseMode then return end M.doIA()
 elseif cmd == "havoc" then if not S.abuseMode then return end M.doHavoc()
+elseif cmd == "fnaf" then if not S.abuseMode then return end M.doFnaf()
 elseif cmd == "aura" then if not S.abuseMode then return end M.startAura()
 elseif cmd == "noaura" or cmd == "unaura" then if not S.abuseMode then return end M.stopAura()
 elseif cmd == "aurareach" then if not S.abuseMode then return end local v = tonumber(arg1) if v then M.setAuraReach(v) end
 elseif cmd == "aurapart" then if not S.abuseMode then return end if arg1 then M.setAuraPart(arg1) end
 elseif cmd == "rspy" or cmd == "remotespy" then if not S.abuseMode then return end M.doRspy()
 elseif cmd == "simplespy" then if not S.abuseMode then return end M.doSimpleSpy()
-elseif cmd == "jerk" then if not S.abuseMode then return end M.doJerk()
+elseif cmd == "jerk" then if not S.abuseMode then return end M.startJerk()
+elseif cmd == "unjerk" or cmd == "nojerk" then M.stopJerk()
+elseif cmd == "togglejerk" then
+if arg1 then M.setToggleJerkKey(arg1) else if not S.abuseMode then return end M.toggleJerk() end
+elseif cmd == "untogglejerk" then M.setToggleJerkKey(nil)
 elseif cmd == "fly" then
 if not S.abuseMode then return end
 if M.FlyS.flying then M.stopFly() elseif not M.startFly() then M.notifSet("fly","Fly FAILED",false) end
@@ -4532,6 +4572,7 @@ if M.SafeFlyS.active then M.stopSafeFly() end
 if M.AuraS.active then M.stopAura() end
 if M.S.walkflingActive then M.stopWalkfling() end
 if M.ScourgeS.active then M.stopScourge() end
+if M.JerkS.active then M.stopJerk() end
 end
 M.setupDeathListener = function()
 local char = M.lp.Character
