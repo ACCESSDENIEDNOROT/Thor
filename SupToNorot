@@ -319,6 +319,11 @@ CAM_LOOK_OFFSET = Vector3.new(8,-4,0),
 FLIP = CFrame.Angles(math.pi,0,0),
 BASE_TIME = 1796783928,
 SCRAPPER = "Scrapper Operator",
+-- PRIORIDAD CONTRA EL SCRAP: Bat > Knife > Katana > Hammer > Tomahawk > Trench Knife
+WEAPONS_SCRAP = {"Bat","Tactical Knife","Katana","Sledgehammer","Tomahawk","Trench Knife"},
+-- PRIORIDAD CONTRA NPCS NORMALES: Hammer > Bat > Tomahawk > Katana > Knife > Trench Knife
+WEAPONS_NPC = {"Sledgehammer","Bat","Tomahawk","Katana","Tactical Knife","Trench Knife"},
+WEAPONS_ALL = {"Sledgehammer","Bat","Tomahawk","Katana","Tactical Knife","Trench Knife"},
 }
 M.FNAF_URL = "https://raw.githubusercontent.com/ProyectOrsen/kakita/refs/heads/main/nose"
 M.scRemotes = {Swing=nil,Hit=nil,Dialogue=nil,Equip=nil}
@@ -764,7 +769,7 @@ M.FCState.gotDelta = true
 end
 end)
 end)
--- ============================ GUI GUARD (anti copias externas) ============================
+-- ============================ GUI GUARD ============================
 M.guiRoots = function()
 local roots = {}
 pcall(function() if M.playerGui then roots[#roots+1] = M.playerGui end end)
@@ -857,7 +862,6 @@ M.reassertGuiState()
 M.notifTemp("fixgui", "GUI fixed (" .. n .. " removed)", 1.5)
 return true
 end
--- carga externa protegida: sin autoexec duplicado + sin GUIs clonadas
 M.safeExternalLoad = function(url, key, label)
 if type(loadstring) ~= "function" then
 M.notifSet(key, label .. " FAILED (no loadstring)", false)
@@ -2609,7 +2613,7 @@ end
 M.doSimpleSpy = function()
 return M.safeExternalLoad("https://raw.githubusercontent.com/infyiff/backup/main/SimpleSpyV3/main.lua", "simplespy", "SimpleSpy loaded")
 end
--- ============================ JERK (sin tool, toggleable) ============================
+-- ============================ JERK ============================
 M.jerkTrackTime = function()
 local ok, v = pcall(function() return M.JerkS.track.TimePosition end)
 if ok and type(v) == "number" then return v end
@@ -3121,17 +3125,13 @@ if not ev then return end
 local stamp = M.SC.BASE_TIME + math.random(0,999) + math.random()
 pcall(function() ev:FireServer(item, stamp) end)
 end
+-- PRIORIDADES NUEVAS: scrap = Bat primero / npc = Hammer primero
 M.scPickWeapon = function(hasScrap)
-local order
-if hasScrap then
-order = {"Tactical Knife","Katana","Sledgehammer"}
-else
-order = {"Sledgehammer","Tactical Knife","Katana"}
-end
+local order = hasScrap and M.SC.WEAPONS_SCRAP or M.SC.WEAPONS_NPC
 for _, name in ipairs(order) do
 if M.scHasUsableTool(name) then return name end
 end
-for _, name in ipairs({"Sledgehammer","Tactical Knife","Katana"}) do
+for _, name in ipairs(M.SC.WEAPONS_ALL) do
 if M.scHasUsableTool(name) then return name end
 end
 return "Fists"
