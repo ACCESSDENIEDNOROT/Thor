@@ -312,7 +312,7 @@ M.JerkS = {active=false,thread=nil,track=nil,lastHum=nil,isR15=false}
 M.SC = {
 BOX_CFRAME = CFrame.new(1100.908,-101.837,-62.708,1,0,0,0,1,0,0,0,1),
 BOX_SIZE = Vector3.new(34.815,17.325,18.367),
-HOLD_POS = Vector3.new(1105.750,-95.917,-64.323),
+HOLD_POS = Vector3.new(1101.977,-95.917,-62.714),
 EXIT_POS = Vector3.new(1105.750,-97.917,-64.323),
 CAM_POS = Vector3.new(1090,-107,-62),
 CAM_LOOK_OFFSET = Vector3.new(8,-4,0),
@@ -320,7 +320,7 @@ FLIP = CFrame.Angles(math.pi,0,0),
 BASE_TIME = 1796783928,
 SCRAPPER = "Scrapper Operator",
 -- PRIORIDAD CONTRA EL SCRAP: Bat > Knife > Katana > Hammer > Tomahawk > Trench Knife
-WEAPONS_SCRAP = {"Bat","Tactical Knife","Katana","Sledgehammer","Tomahawk","Trench Knife"},
+WEAPONS_SCRAP = {"Bat","Tactical Knife","Trench Knife","Katana","Tomahawk","Sledgehammer"},
 -- PRIORIDAD CONTRA NPCS NORMALES: Hammer > Bat > Tomahawk > Katana > Knife > Trench Knife
 WEAPONS_NPC = {"Sledgehammer","Bat","Tomahawk","Katana","Tactical Knife","Trench Knife"},
 WEAPONS_ALL = {"Sledgehammer","Bat","Tomahawk","Katana","Tactical Knife","Trench Knife"},
